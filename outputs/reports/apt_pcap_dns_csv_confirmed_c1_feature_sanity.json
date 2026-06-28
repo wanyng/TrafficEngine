@@ -1,0 +1,423 @@
+{
+  "dataset": "outputs/datasets/apt_pcap_dns_csv_confirmed_c1.npz",
+  "n_samples": 44,
+  "shapes": {
+    "flowstats": [
+      44,
+      76
+    ],
+    "pstats": [
+      44,
+      30,
+      3
+    ],
+    "behavior": [
+      44,
+      30
+    ]
+  },
+  "label_distribution": {
+    "layer_a": {
+      "15": {
+        "name": "sidewinder",
+        "count": 1
+      },
+      "16": {
+        "name": "apt_c_23",
+        "count": 29
+      },
+      "17": {
+        "name": "apt32",
+        "count": 1
+      },
+      "18": {
+        "name": "lazarus",
+        "count": 6
+      },
+      "19": {
+        "name": "gallium",
+        "count": 7
+      }
+    },
+    "layer_b": {
+      "1": {
+        "name": "C1_beacon",
+        "count": 44
+      }
+    }
+  },
+  "sanity": {
+    "flowstats": {
+      "mean": 418221.3125,
+      "std": 1418901.375,
+      "min": 0.0,
+      "max": 8266000.0,
+      "nan_count": 0,
+      "inf_count": 0,
+      "zero_ratio": 0.6447368421052632,
+      "all_zero_row_ratio": 0.0,
+      "constant_feature_ratio": 0.6447368421052632
+    },
+    "pstats": {
+      "mean": 4.544169902801514,
+      "std": 18.33510971069336,
+      "min": 0.0,
+      "max": 86.0,
+      "nan_count": 0,
+      "inf_count": 0,
+      "zero_ratio": 0.8474747474747475,
+      "all_zero_row_ratio": 0.0,
+      "constant_feature_ratio": 0.8777777777777778,
+      "channels": {
+        "size": {
+          "mean": 13.211363792419434,
+          "std": 29.917766571044922,
+          "min": 0.0,
+          "max": 86.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.8363636363636363
+        },
+        "direction": {
+          "mean": 0.16363635659217834,
+          "std": 0.3699452877044678,
+          "min": 0.0,
+          "max": 1.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.8363636363636363
+        },
+        "ipt": {
+          "mean": 0.2575090825557709,
+          "std": 0.7965206503868103,
+          "min": 0.0,
+          "max": 4.243000030517578,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.8696969696969697
+        }
+      }
+    },
+    "behavior": {
+      "mean": 0.7933824062347412,
+      "std": 1.3684358596801758,
+      "min": 0.0,
+      "max": 5.0,
+      "nan_count": 0,
+      "inf_count": 0,
+      "zero_ratio": 0.5356060606060606,
+      "all_zero_row_ratio": 0.0,
+      "constant_feature_ratio": 0.7,
+      "features": {
+        "ipt_cv": {
+          "mean": 0.5852155089378357,
+          "std": 0.103558748960495,
+          "min": 0.0014800301287323236,
+          "max": 0.6399680376052856,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "ipt_mad": {
+          "mean": 0.4704545736312866,
+          "std": 0.12575529515743256,
+          "min": 0.0015000104904174805,
+          "max": 0.5245000123977661,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "autocorr_peak": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "spectral_entropy": {
+          "mean": 0.5314306616783142,
+          "std": 0.14407528936862946,
+          "min": 0.0,
+          "max": 0.6061567068099976,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.06818181818181818
+        },
+        "dominant_period": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "regularity_score": {
+          "mean": 0.4147845208644867,
+          "std": 0.10355875641107559,
+          "min": 0.36003196239471436,
+          "max": 0.9985199570655823,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "mean_ipt": {
+          "mean": 1.9580490589141846,
+          "std": 0.20113077759742737,
+          "min": 1.0134999752044678,
+          "max": 2.066499948501587,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "std_ipt": {
+          "mean": 1.166105031967163,
+          "std": 0.23686863481998444,
+          "min": 0.0015000104904174805,
+          "max": 1.3224939107894897,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "small_pkt_ratio": {
+          "mean": 1.0,
+          "std": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "max_consec_small": {
+          "mean": 4.909090995788574,
+          "std": 0.3579094707965851,
+          "min": 3.0,
+          "max": 5.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "small_pkt_std": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "tiny_pkt_ratio": {
+          "mean": 1.0,
+          "std": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "large_pkt_ratio": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "size_transition_rate": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "pkt_direction_ratio": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "byte_direction_ratio": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "direction_entropy": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "burst_up_ratio": {
+          "mean": 1.0,
+          "std": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "max_same_direction": {
+          "mean": 4.909090995788574,
+          "std": 0.3579094707965851,
+          "min": 3.0,
+          "max": 5.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "direction_change_rate": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "n_bursts": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "avg_burst_duration": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "avg_burst_bytes": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "max_burst_bytes": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "avg_burst_pkts": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "peak_avg_ratio": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "n_segments": {
+          "mean": 1.0,
+          "std": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "state_transitions": {
+          "mean": 0.0,
+          "std": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 1.0
+        },
+        "max_idle": {
+          "mean": 3.857250213623047,
+          "std": 0.602199375629425,
+          "min": 1.0149999856948853,
+          "max": 4.243000030517578,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        },
+        "active_ratio": {
+          "mean": 1.0,
+          "std": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "nan_count": 0,
+          "inf_count": 0,
+          "zero_ratio": 0.0
+        }
+      }
+    }
+  },
+  "class_mean_l2_distance": {
+    "flowstats": {
+      "15_vs_16": 557992.4375,
+      "15_vs_17": 55800.34765625,
+      "15_vs_18": 13780.560546875,
+      "15_vs_19": 949279.0625,
+      "16_vs_17": 502919.03125,
+      "16_vs_18": 553902.0625,
+      "16_vs_19": 391420.65625,
+      "17_vs_18": 54776.84375,
+      "17_vs_19": 894234.375,
+      "18_vs_19": 945101.8125
+    },
+    "pstats": {
+      "15_vs_16": 5.12540340423584,
+      "15_vs_17": 24.59676170349121,
+      "15_vs_18": 8.944292068481445,
+      "15_vs_19": 17.8214111328125,
+      "16_vs_17": 25.55895233154297,
+      "16_vs_18": 10.689597129821777,
+      "16_vs_19": 16.451705932617188,
+      "17_vs_18": 15.652496337890625,
+      "17_vs_19": 13.565241813659668,
+      "18_vs_19": 11.359111785888672
+    },
+    "behavior": {
+      "15_vs_16": 0.24942012131214142,
+      "15_vs_17": 0.02194628119468689,
+      "15_vs_18": 0.011455981992185116,
+      "15_vs_19": 0.40619730949401855,
+      "16_vs_17": 0.23761336505413055,
+      "16_vs_18": 0.24529710412025452,
+      "16_vs_19": 0.1615937054157257,
+      "17_vs_18": 0.020785387605428696,
+      "17_vs_19": 0.393417090177536,
+      "18_vs_19": 0.40137267112731934
+    }
+  }
+}

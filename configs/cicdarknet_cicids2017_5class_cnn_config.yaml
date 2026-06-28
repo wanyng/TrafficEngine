@@ -1,0 +1,87 @@
+# CICDarknet2020 + CIC-IDS2017 5-class CNN experiment.
+# Classes: vpn / tor / emotet / nikto / normal, 735 samples per class.
+
+data:
+  dataset: "pcap"
+  data_dir: "outputs/datasets/cicdarknet_cicids2017_5class_735.npz"
+  schema_path: "configs/label_schema_5class.yaml"
+  split_method: "stratified"
+  train_ratio: 0.7
+  val_ratio: 0.15
+  test_ratio: 0.15
+  random_seed: 42
+  max_samples: 0
+
+features:
+  pstats:
+    enabled: true
+    seq_len: 30
+    max_pkt_size: 1460
+    max_ipt: 15.0
+  flowstats:
+    enabled: true
+    robust_scaling: true
+    clip_quantile: 0.99
+  behavior:
+    enabled: true
+    window_sec: 10.0
+
+model:
+  type: "multi_task_cnn"
+  pstats_seq_len: 30
+  pstats_channels: 3
+  flowstats_dim: 76
+  behavior_dim: 0
+  pstats_out_dim: 128
+  flowstats_out_dim: 64
+  behavior_out_dim: 64
+  shared_dim: 256
+  dropout: 0.25
+  num_classes_a: 5
+  num_classes_b: 5
+
+training:
+  epochs: 30
+  batch_size: 64
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  scheduler: "cosine"
+  scheduler_params:
+    T_max: 30
+  early_stopping:
+    enabled: true
+    patience: 8
+    monitor: "val_macro_f1_a"
+    mode: "max"
+  loss_weights:
+    alpha: 0.8
+    beta: 0.2
+  use_focal_loss: true
+  focal_gamma: 1.0
+  class_balanced_sampling: false
+  disable_class_weight: true
+  class_weight_min_samples: 10
+  class_weight_max_ratio: 5.0
+
+augmentation:
+  enabled: true
+  time_jitter: 0.05
+  size_perturb: 0.03
+  packet_drop_rate: 0.05
+
+evaluation:
+  metrics:
+    - accuracy
+    - macro_f1
+    - macro_recall
+    - macro_precision
+    - per_class_f1
+    - confusion_matrix
+    - path_accuracy
+
+output:
+  save_dir: "outputs"
+  model_dir: "outputs/models/cicdarknet_cicids2017_5class"
+  log_dir: "outputs/logs/cicdarknet_cicids2017_5class"
+  report_dir: "outputs/reports/cicdarknet_cicids2017_5class"
+  export_onnx: false

@@ -1,0 +1,428 @@
+version: v1-lgbm
+_meta:
+  generated_by: tools/export_lgbm_rules.py
+  model: lgbm_layer_a.txt
+  min_precision: 0.95
+  min_support: 50
+  note: 规则由 LightGBM 决策路径导出, 阈值为原始 flowstats 空间 (与引擎一致)。未覆盖的类别表示当前标注数据中无样本, 待 STEP-6 多源补充后重跑本工具。
+rules:
+- id: lgbm_clash_0001
+  layer: a
+  label: clash
+  confidence: 1.0
+  explanation_zh: 'clash: 满足 bwd_packet_length_max>1486.0 且 bwd_packet_length_max<=1499.5 且 bwd_packets_per_sec>16.08 且 fin_flag_count<=0.0; 实测精确率100.0% 覆盖率8.7% (命中945流, 由LightGBM导出)'
+  conditions:
+  - feature: bwd_packet_length_max
+    op: '>'
+    value: 1486.0
+  - feature: bwd_packet_length_max
+    op: <=
+    value: 1499.5
+  - feature: bwd_packets_per_sec
+    op: '>'
+    value: 16.0788
+  - feature: fin_flag_count
+    op: <=
+    value: 0.0
+- id: lgbm_clash_0002
+  layer: a
+  label: clash
+  confidence: 1.0
+  explanation_zh: 'clash: 满足 bwd_packet_length_max>1486.0 且 bwd_packet_length_max<=1499.5 且 fwd_packets_per_sec>16.04 且 fin_flag_count<=0.0; 实测精确率100.0% 覆盖率7.7% (命中831流, 由LightGBM导出)'
+  conditions:
+  - feature: bwd_packet_length_max
+    op: '>'
+    value: 1486.0
+  - feature: bwd_packet_length_max
+    op: <=
+    value: 1499.5
+  - feature: fwd_packets_per_sec
+    op: '>'
+    value: 16.0409
+  - feature: fin_flag_count
+    op: <=
+    value: 0.0
+- id: lgbm_clash_0003
+  layer: a
+  label: clash
+  confidence: 1.0
+  explanation_zh: 'clash: 满足 fwd_packet_length_max>593.5 且 fwd_packet_length_min<=57.5 且 max_packet_length>1483.5 且 max_packet_length<=1494.5; 实测精确率100.0% 覆盖率6.8% (命中743流, 由LightGBM导出)'
+  conditions:
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 593.5
+  - feature: fwd_packet_length_min
+    op: <=
+    value: 57.5
+  - feature: max_packet_length
+    op: '>'
+    value: 1483.5
+  - feature: max_packet_length
+    op: <=
+    value: 1494.5
+- id: lgbm_clash_0004
+  layer: a
+  label: clash
+  confidence: 1.0
+  explanation_zh: 'clash: 满足 fwd_packet_length_max>593.5 且 fwd_packet_length_max<=1077.5 且 bwd_packet_length_max>1486.0 且 bwd_packet_length_max<=1499.5; 实测精确率100.0% 覆盖率5.5% (命中592流, 由LightGBM导出)'
+  conditions:
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 593.5
+  - feature: fwd_packet_length_max
+    op: <=
+    value: 1077.5
+  - feature: bwd_packet_length_max
+    op: '>'
+    value: 1486.0
+  - feature: bwd_packet_length_max
+    op: <=
+    value: 1499.5
+- id: lgbm_v2ray_0005
+  layer: a
+  label: v2ray
+  confidence: 1.0
+  explanation_zh: 'v2ray: 满足 flow_duration<=60500.0 且 fwd_packet_length_max>54.5 且 fwd_packet_length_max<=57.5; 实测精确率100.0% 覆盖率50.9% (命中5190流, 由LightGBM导出)'
+  conditions:
+  - feature: flow_duration
+    op: <=
+    value: 60500.0
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 54.5
+  - feature: fwd_packet_length_max
+    op: <=
+    value: 57.5
+- id: lgbm_v2ray_0006
+  layer: a
+  label: v2ray
+  confidence: 1.0
+  explanation_zh: 'v2ray: 满足 flow_duration<=12766500.0 且 max_packet_length>1494.5 且 max_packet_length<=1590.0 且 packet_length_std>463.03; 实测精确率100.0% 覆盖率22.9% (命中2332流, 由LightGBM导出)'
+  conditions:
+  - feature: flow_duration
+    op: <=
+    value: 12766500.0
+  - feature: max_packet_length
+    op: '>'
+    value: 1494.5
+  - feature: max_packet_length
+    op: <=
+    value: 1590.0
+  - feature: packet_length_std
+    op: '>'
+    value: 463.0343
+- id: lgbm_v2ray_0007
+  layer: a
+  label: v2ray
+  confidence: 1.0
+  explanation_zh: 'v2ray: 满足 flow_duration<=12766500.0 且 max_packet_length>1494.5 且 max_packet_length<=1590.0 且 packet_length_variance>214400.75; 实测精确率100.0% 覆盖率22.9% (命中2332流, 由LightGBM导出)'
+  conditions:
+  - feature: flow_duration
+    op: <=
+    value: 12766500.0
+  - feature: max_packet_length
+    op: '>'
+    value: 1494.5
+  - feature: max_packet_length
+    op: <=
+    value: 1590.0
+  - feature: packet_length_variance
+    op: '>'
+    value: 214400.75
+- id: lgbm_v2ray_0008
+  layer: a
+  label: v2ray
+  confidence: 1.0
+  explanation_zh: 'v2ray: 满足 fwd_iat_total<=11032500.0 且 max_packet_length>1494.5 且 max_packet_length<=1590.0 且 packet_length_std>463.03; 实测精确率100.0% 覆盖率22.9% (命中2332流, 由LightGBM导出)'
+  conditions:
+  - feature: fwd_iat_total
+    op: <=
+    value: 11032500.0
+  - feature: max_packet_length
+    op: '>'
+    value: 1494.5
+  - feature: max_packet_length
+    op: <=
+    value: 1590.0
+  - feature: packet_length_std
+    op: '>'
+    value: 463.0343
+- id: lgbm_shadowsocks_0009
+  layer: a
+  label: shadowsocks
+  confidence: 1.0
+  explanation_zh: 'shadowsocks: 满足 fwd_packet_length_max>122.5 且 fwd_packet_length_max<=134.5 且 rst_flag_count<=0.0; 实测精确率100.0% 覆盖率25.4% (命中791流, 由LightGBM导出)'
+  conditions:
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 122.5
+  - feature: fwd_packet_length_max
+    op: <=
+    value: 134.5
+  - feature: rst_flag_count
+    op: <=
+    value: 0.0
+- id: lgbm_shadowsocks_0010
+  layer: a
+  label: shadowsocks
+  confidence: 1.0
+  explanation_zh: 'shadowsocks: 满足 total_length_bwd_packets<=249.0 且 fwd_packet_length_max>122.5 且 fwd_packet_length_max<=159.5 且 fwd_packet_length_min<=54.5; 实测精确率100.0% 覆盖率24.4% (命中759流, 由LightGBM导出)'
+  conditions:
+  - feature: total_length_bwd_packets
+    op: <=
+    value: 249.0
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 122.5
+  - feature: fwd_packet_length_max
+    op: <=
+    value: 159.5
+  - feature: fwd_packet_length_min
+    op: <=
+    value: 54.5
+- id: lgbm_shadowsocks_0011
+  layer: a
+  label: shadowsocks
+  confidence: 1.0
+  explanation_zh: 'shadowsocks: 满足 fwd_packet_length_max>122.5 且 fwd_packet_length_max<=134.5 且 packet_length_std>33.6; 实测精确率100.0% 覆盖率21.0% (命中654流, 由LightGBM导出)'
+  conditions:
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 122.5
+  - feature: fwd_packet_length_max
+    op: <=
+    value: 134.5
+  - feature: packet_length_std
+    op: '>'
+    value: 33.5976
+- id: lgbm_shadowsocks_0012
+  layer: a
+  label: shadowsocks
+  confidence: 1.0
+  explanation_zh: 'shadowsocks: 满足 fwd_packet_length_max>122.5 且 fwd_packet_length_max<=134.5 且 packet_length_mean>84.55; 实测精确率100.0% 覆盖率18.8% (命中585流, 由LightGBM导出)'
+  conditions:
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 122.5
+  - feature: fwd_packet_length_max
+    op: <=
+    value: 134.5
+  - feature: packet_length_mean
+    op: '>'
+    value: 84.55
+- id: lgbm_cobalt_strike_0013
+  layer: a
+  label: cobalt_strike
+  confidence: 1.0
+  explanation_zh: 'cobalt_strike: 满足 bwd_packet_length_min<=57.0 且 bwd_packet_length_std<=342.79 且 bwd_packets_per_sec>119.17 且 syn_flag_count>1.5; 实测精确率100.0% 覆盖率57.9% (命中88流, 由LightGBM导出)'
+  conditions:
+  - feature: bwd_packet_length_min
+    op: <=
+    value: 57.0
+  - feature: bwd_packet_length_std
+    op: <=
+    value: 342.7883
+  - feature: bwd_packets_per_sec
+    op: '>'
+    value: 119.1685
+  - feature: syn_flag_count
+    op: '>'
+    value: 1.5
+- id: lgbm_cobalt_strike_0014
+  layer: a
+  label: cobalt_strike
+  confidence: 1.0
+  explanation_zh: 'cobalt_strike: 满足 bwd_packet_length_max>1010.5 且 bwd_packet_length_min<=57.0 且 bwd_packet_length_std<=342.79 且 bwd_packets_per_sec>119.17; 实测精确率100.0% 覆盖率57.9% (命中88流, 由LightGBM导出)'
+  conditions:
+  - feature: bwd_packet_length_max
+    op: '>'
+    value: 1010.5
+  - feature: bwd_packet_length_min
+    op: <=
+    value: 57.0
+  - feature: bwd_packet_length_std
+    op: <=
+    value: 342.7883
+  - feature: bwd_packets_per_sec
+    op: '>'
+    value: 119.1685
+- id: lgbm_cobalt_strike_0015
+  layer: a
+  label: cobalt_strike
+  confidence: 1.0
+  explanation_zh: 'cobalt_strike: 满足 bwd_packet_length_max>1010.5 且 bwd_packet_length_max<=1167.5 且 bwd_packet_length_std<=342.79 且 rst_flag_count>1.5; 实测精确率100.0% 覆盖率52.6% (命中80流, 由LightGBM导出)'
+  conditions:
+  - feature: bwd_packet_length_max
+    op: '>'
+    value: 1010.5
+  - feature: bwd_packet_length_max
+    op: <=
+    value: 1167.5
+  - feature: bwd_packet_length_std
+    op: <=
+    value: 342.7883
+  - feature: rst_flag_count
+    op: '>'
+    value: 1.5
+- id: lgbm_cobalt_strike_0016
+  layer: a
+  label: cobalt_strike
+  confidence: 1.0
+  explanation_zh: 'cobalt_strike: 满足 total_bwd_packets<=13.5 且 bwd_packet_length_max>1010.5 且 bwd_packet_length_max<=1167.5 且 fwd_header_length>230.0; 实测精确率100.0% 覆盖率43.4% (命中66流, 由LightGBM导出)'
+  conditions:
+  - feature: total_bwd_packets
+    op: <=
+    value: 13.5
+  - feature: bwd_packet_length_max
+    op: '>'
+    value: 1010.5
+  - feature: bwd_packet_length_max
+    op: <=
+    value: 1167.5
+  - feature: fwd_header_length
+    op: '>'
+    value: 230.0
+- id: lgbm_antsword_0017
+  layer: a
+  label: antsword
+  confidence: 1.0
+  explanation_zh: 'antsword: 满足 flow_duration<=42500.0 且 fwd_packet_length_max>1800.5 且 flow_bytes_per_sec<=1799833.31 且 min_packet_length>57.5; 实测精确率100.0% 覆盖率98.3% (命中57流, 由LightGBM导出)'
+  conditions:
+  - feature: flow_duration
+    op: <=
+    value: 42500.0
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 1800.5
+  - feature: flow_bytes_per_sec
+    op: <=
+    value: 1799833.3125
+  - feature: min_packet_length
+    op: '>'
+    value: 57.5
+- id: lgbm_antsword_0018
+  layer: a
+  label: antsword
+  confidence: 1.0
+  explanation_zh: 'antsword: 满足 flow_duration<=42500.0 且 fwd_packet_length_max>1800.5 且 bwd_packet_length_min>62.0 且 flow_bytes_per_sec<=1799833.31; 实测精确率100.0% 覆盖率98.3% (命中57流, 由LightGBM导出)'
+  conditions:
+  - feature: flow_duration
+    op: <=
+    value: 42500.0
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 1800.5
+  - feature: bwd_packet_length_min
+    op: '>'
+    value: 62.0
+  - feature: flow_bytes_per_sec
+    op: <=
+    value: 1799833.3125
+- id: lgbm_antsword_0019
+  layer: a
+  label: antsword
+  confidence: 1.0
+  explanation_zh: 'antsword: 满足 fwd_packet_length_max>1800.5 且 bwd_packet_length_min>62.0 且 flow_bytes_per_sec<=1799833.31 且 flow_iat_max<=42500.0; 实测精确率100.0% 覆盖率98.3% (命中57流, 由LightGBM导出)'
+  conditions:
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 1800.5
+  - feature: bwd_packet_length_min
+    op: '>'
+    value: 62.0
+  - feature: flow_bytes_per_sec
+    op: <=
+    value: 1799833.3125
+  - feature: flow_iat_max
+    op: <=
+    value: 42500.0
+- id: lgbm_antsword_0020
+  layer: a
+  label: antsword
+  confidence: 1.0
+  explanation_zh: 'antsword: 满足 bwd_packet_length_min>62.0 且 flow_bytes_per_sec<=1799833.31 且 flow_iat_max<=42500.0 且 max_packet_length>1800.5; 实测精确率100.0% 覆盖率98.3% (命中57流, 由LightGBM导出)'
+  conditions:
+  - feature: bwd_packet_length_min
+    op: '>'
+    value: 62.0
+  - feature: flow_bytes_per_sec
+    op: <=
+    value: 1799833.3125
+  - feature: flow_iat_max
+    op: <=
+    value: 42500.0
+  - feature: max_packet_length
+    op: '>'
+    value: 1800.5
+- id: lgbm_nikto_0021
+  layer: a
+  label: nikto
+  confidence: 1.0
+  explanation_zh: 'nikto: 满足 fwd_packet_length_max>1590.0 且 fwd_packet_length_min>65.0 且 bwd_packet_length_mean>356.08 且 bwd_packet_length_mean<=383.41; 实测精确率100.0% 覆盖率0.6% (命中129流, 由LightGBM导出)'
+  conditions:
+  - feature: fwd_packet_length_max
+    op: '>'
+    value: 1590.0
+  - feature: fwd_packet_length_min
+    op: '>'
+    value: 65.0
+  - feature: bwd_packet_length_mean
+    op: '>'
+    value: 356.0792
+  - feature: bwd_packet_length_mean
+    op: <=
+    value: 383.4083
+- id: lgbm_nikto_0022
+  layer: a
+  label: nikto
+  confidence: 1.0
+  explanation_zh: 'nikto: 满足 bwd_packet_length_mean>331.13 且 bwd_packet_length_mean<=383.41 且 flow_packets_per_sec>3450.0 且 rst_flag_count<=1.5; 实测精确率100.0% 覆盖率0.6% (命中128流, 由LightGBM导出)'
+  conditions:
+  - feature: bwd_packet_length_mean
+    op: '>'
+    value: 331.125
+  - feature: bwd_packet_length_mean
+    op: <=
+    value: 383.4083
+  - feature: flow_packets_per_sec
+    op: '>'
+    value: 3450.0
+  - feature: rst_flag_count
+    op: <=
+    value: 1.5
+- id: lgbm_nikto_0023
+  layer: a
+  label: nikto
+  confidence: 1.0
+  explanation_zh: 'nikto: 满足 bwd_packet_length_std<=442.05 且 flow_packets_per_sec>3450.0 且 rst_flag_count<=1.5 且 avg_bwd_segment_size>331.13; 实测精确率100.0% 覆盖率0.6% (命中122流, 由LightGBM导出)'
+  conditions:
+  - feature: bwd_packet_length_std
+    op: <=
+    value: 442.0479
+  - feature: flow_packets_per_sec
+    op: '>'
+    value: 3450.0
+  - feature: rst_flag_count
+    op: <=
+    value: 1.5
+  - feature: avg_bwd_segment_size
+    op: '>'
+    value: 331.125
+- id: lgbm_nikto_0024
+  layer: a
+  label: nikto
+  confidence: 1.0
+  explanation_zh: 'nikto: 满足 bwd_packet_length_max<=1358.0 且 bwd_packet_length_mean>331.13 且 bwd_packet_length_mean<=356.08 且 flow_iat_mean<=13556.92; 实测精确率100.0% 覆盖率0.3% (命中71流, 由LightGBM导出)'
+  conditions:
+  - feature: bwd_packet_length_max
+    op: <=
+    value: 1358.0
+  - feature: bwd_packet_length_mean
+    op: '>'
+    value: 331.125
+  - feature: bwd_packet_length_mean
+    op: <=
+    value: 356.0792
+  - feature: flow_iat_mean
+    op: <=
+    value: 13556.9189

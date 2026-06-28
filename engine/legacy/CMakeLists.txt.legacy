@@ -1,0 +1,37 @@
+# engine/CMakeLists.txt
+# 轻量编译: 默认跳过 ONNX Runtime (桩编译), 只验证语法链接
+# 启用真实推理: cmake -DUSE_ONNXRUNTIME=ON -DONNXRUNTIME_ROOT=/path/to/onnxruntime
+
+cmake_minimum_required(VERSION 3.14)
+project(traffic_classification_engine CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(USE_ONNXRUNTIME "Build with ONNX Runtime inference backend" OFF)
+
+add_library(traffic_engine STATIC
+    src/flow_manager.cpp
+    src/inference_engine.cpp
+)
+target_include_directories(traffic_engine PUBLIC include)
+
+if (USE_ONNXRUNTIME)
+    if (NOT DEFINED ONNXRUNTIME_ROOT)
+        message(FATAL_ERROR "Set -DONNXRUNTIME_ROOT=/path/to/onnxruntime when USE_ONNXRUNTIME=ON")
+    endif()
+    target_include_directories(traffic_engine PUBLIC ${ONNXRUNTIME_ROOT}/include)
+    target_link_directories(traffic_engine PUBLIC ${ONNXRUNTIME_ROOT}/lib)
+    target_link_libraries(traffic_engine PUBLIC onnxruntime)
+    target_compile_definitions(traffic_engine PUBLIC USE_ONNXRUNTIME=1)
+    message(STATUS "Build with ONNX Runtime: ${ONNXRUNTIME_ROOT}")
+else()
+    message(STATUS "Build in STUB mode (no ONNX Runtime)")
+endif()
+
+# ----- 可选的语法验证/smoke test 可执行 -----
+if (BUILD_ENGINE_SMOKE)
+    add_executable(engine_smoke tests/engine_smoke.cpp)
+    target_link_libraries(engine_smoke PRIVATE traffic_engine)
+endif()

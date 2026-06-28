@@ -1,0 +1,122 @@
+# =============================================================================
+# 加密流量分类项目 - 默认训练配置
+# =============================================================================
+
+# --- 数据相关 ---
+data:
+  # 数据集名称: cicIDS2017 | iscx_vpn | iscx_tor | ustc_tfc | custom
+  dataset: "cicIDS2017"
+  data_dir: "datasets/cicIDS2017"
+  # 数据划分方式: temporal | random | stratified
+  split_method: "stratified"
+  train_ratio: 0.7
+  val_ratio: 0.15
+  test_ratio: 0.15
+  random_seed: 42
+  # 最大样本数（用于快速调试，0=不限制）
+  max_samples: 0
+
+# --- 特征相关 ---
+features:
+  # PSTATS 参数
+  pstats:
+    enabled: true
+    seq_len: 30
+    max_pkt_size: 1460
+    max_ipt: 15.0
+  # FLOWSTATS 参数
+  flowstats:
+    enabled: true
+    robust_scaling: true
+    clip_quantile: 0.99
+  # 行为特征参数
+  behavior:
+    enabled: true
+    window_sec: 10.0
+
+# --- 模型相关 ---
+model:
+  # 模型类型: multi_task_cnn | lgbm
+  type: "multi_task_cnn"
+  # 输入维度（由数据自动推断，此处为默认值）
+  pstats_seq_len: 30
+  pstats_channels: 3
+  flowstats_dim: 76
+  behavior_dim: 0       # 运行时若数据含 behavior 会自动更新为实际维度
+  # 编码器输出维度
+  pstats_out_dim: 128
+  flowstats_out_dim: 64
+  behavior_out_dim: 64
+  shared_dim: 256
+  dropout: 0.3
+  # 分类头 (2026-04 v2: 修正层A语义一致性)
+  num_classes_a: 18      # 层A: 16 目标类 + 1 hard_negative + 1 normal (2026-06-16 由23裁剪)
+  num_classes_b: 5       # 层B: B0_none / C1_tunnel / C2_control / C3_scan / C4_exfiltration
+
+# --- 训练相关 ---
+training:
+  epochs: 100
+  batch_size: 256
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  scheduler: "cosine"     # cosine | step | none
+  scheduler_params:
+    T_max: 100
+  early_stopping:
+    enabled: true
+    patience: 15
+    monitor: "val_macro_f1_a"   # 以层A (工具/家族) 为核心监控指标
+    mode: "max"
+  # 多任务损失权重 (双任务)
+  loss_weights:
+    alpha: 0.6            # 层A (核心: 工具/家族识别)
+    beta: 0.4             # 层B (行为/阶段)
+  # Focal Loss (gamma=1 相当于温和版; =0 等价普通 CE)
+  use_focal_loss: true
+  focal_gamma: 1.0
+  # 类别平衡: 公开数据集类别极度不平衡 (1:100000), 开启会让模型被稀有类带偏
+  # 若开启: 配合 disable_class_weight=true 只用 sampler, 避免双重加权
+  class_balanced_sampling: false
+  # 类别权重 (false=关; true=关闭 loss 侧的 class_weight)
+  disable_class_weight: true
+  class_weight_min_samples: 50
+  class_weight_max_ratio: 5.0
+
+# --- 数据增强 ---
+augmentation:
+  enabled: true
+  time_jitter: 0.1
+  size_perturb: 0.05
+  packet_drop_rate: 0.1
+
+# --- 评估相关 ---
+evaluation:
+  metrics:
+    - accuracy
+    - macro_f1
+    - macro_recall
+    - macro_precision
+    - per_class_f1
+    - confusion_matrix
+    - path_accuracy
+
+# --- 输出相关 ---
+output:
+  save_dir: "outputs"
+  model_dir: "outputs/models"
+  log_dir: "outputs/logs"
+  report_dir: "outputs/reports"
+  export_onnx: true
+
+# --- LightGBM 基线配置 ---
+lgbm:
+  objective: "multiclass"
+  boosting_type: "gbdt"
+  num_leaves: 31
+  learning_rate: 0.1
+  feature_fraction: 0.8
+  bagging_fraction: 0.8
+  bagging_freq: 5
+  num_boost_round: 200
+  early_stopping_rounds: 20
+  verbose: -1

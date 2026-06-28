@@ -1,0 +1,41 @@
+[Unit]
+# 加密流量在线检测引擎 — systemd 服务单元
+# 部署路径约定: /opt/traffic-engine (可在 install_runtime.sh 改 PREFIX)
+Description=Traffic Classification Engine (rule-first, model-fallback)
+Documentation=file:/opt/traffic-engine/docs/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 专用低权账户运行; 实时抓包所需的 CAP_NET_RAW/ADMIN 由下方 capability 授予,
+# 无需 root。安装脚本会创建该账户。
+User=traffic
+Group=traffic
+
+WorkingDirectory=/opt/traffic-engine
+ExecStart=/opt/traffic-engine/bin/traffic-engine --config /opt/traffic-engine/configs/engine_config.yaml
+
+# 实时抓包需要原始套接字权限 (libpcap)。仅授予必要 capability。
+AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
+
+# 重启策略: 异常退出后自动拉起, 避免抓包进程长期缺失。
+Restart=on-failure
+RestartSec=5s
+
+# 资源与安全加固
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+# 仅日志目录可写
+ReadWritePaths=/opt/traffic-engine/logs
+PrivateTmp=true
+
+# 日志走 journald, 同时引擎自身写 logs/*.jsonl (由 logrotate 轮转)
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=traffic-engine
+
+[Install]
+WantedBy=multi-user.target

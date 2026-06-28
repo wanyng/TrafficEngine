@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# virtual env
+venv/
+.env/
+.venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+
+.agents/
+
+# OS
+.DS_Store
+Thumbs.db
+
+
+# data / outputs
+datasets/
+outputs/datasets/
+docs/
+
+# model weights
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.safetensors
+
+# secrets
+.env
+*.key
+*.pem
+*.md
+outputs/public_pcap_sample/*.pcap

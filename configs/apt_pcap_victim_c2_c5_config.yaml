@@ -1,0 +1,76 @@
+# 靶场 PCAP victim-C2 过滤后实验配置。
+# 当前所有保留流临时标为 C2_control，用于测试“同一扫描/探测行为下的家族区分”。
+
+data:
+  dataset: "pcap"
+  data_dir: "outputs/datasets/apt_pcap_victim_c2_c5.npz"
+  split_method: "group"
+  train_ratio: 0.6
+  val_ratio: 0.2
+  test_ratio: 0.2
+  random_seed: 42
+  max_samples: 0
+
+features:
+  pstats:
+    enabled: true
+    seq_len: 30
+    max_pkt_size: 1460
+    max_ipt: 15.0
+  flowstats:
+    enabled: true
+    robust_scaling: true
+    clip_quantile: 0.99
+  behavior:
+    enabled: true
+    window_sec: 10.0
+
+model:
+  type: "multi_task_cnn"
+  pstats_seq_len: 30
+  pstats_channels: 3
+  flowstats_dim: 76
+  behavior_dim: 0
+  pstats_out_dim: 128
+  flowstats_out_dim: 64
+  behavior_out_dim: 64
+  shared_dim: 256
+  dropout: 0.25
+  num_classes_a: 18
+  num_classes_b: 5
+
+training:
+  epochs: 40
+  batch_size: 32
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  scheduler: "cosine"
+  scheduler_params:
+    T_max: 40
+  early_stopping:
+    enabled: true
+    patience: 8
+    monitor: "val_macro_f1_a"
+    mode: "max"
+  loss_weights:
+    alpha: 0.9
+    beta: 0.1
+  use_focal_loss: true
+  focal_gamma: 1.0
+  class_balanced_sampling: false
+  disable_class_weight: true
+  class_weight_min_samples: 10
+  class_weight_max_ratio: 5.0
+
+augmentation:
+  enabled: true
+  time_jitter: 0.05
+  size_perturb: 0.03
+  packet_drop_rate: 0.05
+
+output:
+  save_dir: "outputs"
+  model_dir: "outputs/models/apt_pcap_victim_c2_c5"
+  log_dir: "outputs/logs/apt_pcap_victim_c2_c5"
+  report_dir: "outputs/reports/apt_pcap_victim_c2_c5"
+  export_onnx: true
