@@ -1,0 +1,17 @@
+llm:
+  base_url: https://api.deepseek.com
+  model: deepseek-v4-flash
+  api_key: "sk-3b7b23e65bc74861b3cfbee4dea3537e"
+  timeout: 60
+
+data:
+  explain_jsonl: /opt/traffic-engine/logs/explain.jsonl
+
+# 部署时指向引擎已有的模型/配置文件, 避免重复拷贝
+# 支持绝对路径或相对于 view 目录的路径
+# 也可通过同名大写环境变量覆盖 (如 LAYER_A_MODEL_PATH=/xxx)
+paths:
+  feature_contract_path: /opt/traffic-engine/configs/feature_contract.yaml
+  semantic_mapping_path: flowstats_semantic_mappings.yaml
+  layer_a_model_path: /opt/traffic-engine/models/lgbm/lgbm_layer_a.txt
+  layer_b_model_path: /opt/traffic-engine/models/lgbm/lgbm_layer_b.txt

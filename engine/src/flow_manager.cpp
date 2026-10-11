@@ -2,6 +2,7 @@
 #include "flow_manager.h"
 #include "engine_config.h"
 #include <algorithm>
+#include <cstring>
 
 namespace {
 inline float clip(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -28,15 +29,17 @@ void FlowState::update(const ParsedPacket& p) {
 
     if (pkt_count == 0) {
         // 首包定方向: 源为发起方
-        init_ip = p.src_ip; init_port = p.src_port;
-        resp_ip = p.dst_ip; resp_port = p.dst_port;
+        std::memcpy(init_ip, p.src_ip, 16);
+        init_port = p.src_port;
+        std::memcpy(resp_ip, p.dst_ip, 16);
+        resp_port = p.dst_port;
         init_set = true;
         protocol = p.protocol;
         first_ts = ts;
     }
     last_ts = ts;
 
-    bool is_fwd = (p.src_ip == init_ip && p.src_port == init_port);
+    bool is_fwd = (std::memcmp(p.src_ip, init_ip, 16)==0 && p.src_port == init_port);
     DirStats& d = is_fwd ? fwd : bwd;
 
     // 字节/包长统计用 L2 帧长, 对齐 nfstream(实测含以太网头)。
@@ -88,7 +91,8 @@ FlowFeatures FlowState::extract(int stage) const {
     FlowFeatures fv;
     fv.flow_id = id;
     fv.stage = stage;
-    fv.init_ip = init_ip; fv.resp_ip = resp_ip;
+    std::memcpy(fv.init_ip, init_ip, 16);
+    std::memcpy(fv.resp_ip, resp_ip, 16);
     fv.init_port = init_port; fv.resp_port = resp_port;
     fv.protocol = protocol;
     fv.first_ts_ns = static_cast<uint64_t>(first_ts * NS);
@@ -178,15 +182,14 @@ FlowFeatures FlowState::extract(int stage) const {
 
 FlowKey FlowManager::make_key(const ParsedPacket& p) const {
     FlowKey k; k.protocol = p.protocol;
-    // 按 (ip,port) 排序使双向同 key
-    bool a_lt = (p.src_ip < p.dst_ip) ||
-                (p.src_ip == p.dst_ip && p.src_port <= p.dst_port);
+    int cmp = std::memcmp(p.src_ip, p.dst_ip, 16);
+    bool a_lt = (cmp < 0) || (cmp == 0 && p.src_port <= p.dst_port);
     if (a_lt) {
-        k.ip_lo = p.src_ip; k.port_lo = p.src_port;
-        k.ip_hi = p.dst_ip; k.port_hi = p.dst_port;
+        std::memcpy(k.ip_lo, p.src_ip, 16); k.port_lo = p.src_port;
+        std::memcpy(k.ip_hi, p.dst_ip, 16); k.port_hi = p.dst_port;
     } else {
-        k.ip_lo = p.dst_ip; k.port_lo = p.dst_port;
-        k.ip_hi = p.src_ip; k.port_hi = p.src_port;
+        std::memcpy(k.ip_lo, p.dst_ip, 16); k.port_lo = p.dst_port;
+        std::memcpy(k.ip_hi, p.src_ip, 16); k.port_hi = p.src_port;
     }
     return k;
 }
@@ -203,6 +206,13 @@ void FlowManager::process(const ParsedPacket& p) {
     FlowKey key = make_key(p);
     auto it = table_.find(key);
     if (it == table_.end()) {
+        if (cfg_ && cfg_->max_active_flows > 0) {
+            uint64_t per_worker_limit = cfg_->max_active_flows / static_cast<uint64_t>(std::max(cfg_->num_workers, 1));
+            if (table_.size() >= per_worker_limit) {
+                ++reject_counter_;
+                return;
+            }
+        }
         FlowState st; st.key = key; st.id = ++flow_counter_;
         if (cfg_) st.min_pk_ = cfg_->min_packets;
         it = table_.emplace(key, std::move(st)).first;

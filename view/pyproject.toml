@@ -1,0 +1,16 @@
+[project]
+name = "traffic-model-explain-view"
+version = "0.1.0"
+description = "Streamlit dashboard for JSONL flow decisions, SHAP evidence, and LightGBM decision paths."
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb~=1.5.4",
+    "lightgbm~=4.6.0",
+    "pandas~=3.0.3",
+    "plotly~=6.8.0",
+    "pyyaml~=6.0.3",
+    "streamlit~=1.59.1",
+]
+
+[tool.uv]
+package = false

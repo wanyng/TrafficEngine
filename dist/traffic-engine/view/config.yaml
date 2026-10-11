@@ -1,0 +1,14 @@
+llm:
+  base_url: https://api.deepseek.com
+  model: deepseek-v4-flash
+  api_key: ""
+  timeout: 60
+
+data:
+  explain_jsonl: /opt/traffic-engine/logs/explain.jsonl
+
+paths:
+  feature_contract_path: /opt/traffic-engine/configs/feature_contract.yaml
+  semantic_mapping_path: flowstats_semantic_mappings.yaml
+  layer_a_model_path: /opt/traffic-engine/models/lgbm/lgbm_layer_a.txt
+  layer_b_model_path: /opt/traffic-engine/models/lgbm/lgbm_layer_b.txt

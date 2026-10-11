@@ -33,6 +33,10 @@ struct LabelSchema {
         auto it = a_name2id.find(n);
         return it == a_name2id.end() ? -1 : it->second;
     }
+    int b_id(const std::string& n) const {
+        auto it = b_name2id.find(n);
+        return it == b_name2id.end() ? -1 : it->second;
+    }
 
     static LabelSchema load(const std::string& path);
     void print_summary() const;

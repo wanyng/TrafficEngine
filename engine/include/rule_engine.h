@@ -45,18 +45,25 @@ struct RuleResult {
 
 class RuleEngine {
 public:
-    // 加载规则; 用 contract 把字段名解析为索引, 用 schema 把标签名解析为 id。
-    // rules 文件不存在时不报错, 仅置 loaded_=false (规则模式下视为无规则命中)。
     bool load(const std::string& path, const FeatureContract& contract,
               const struct LabelSchema& schema, std::string& err);
 
-    // 评估一条流。取置信度最高的命中规则作为结论。
-    RuleResult evaluate(const FlowFeatures& fv) const;
+    // 分层评估
+    RuleResult evaluate_a(const FlowFeatures& fv) const;
+    RuleResult evaluate_b(const FlowFeatures& fv) const;
+
+    // 兼容接口 (等于 evaluate_a)
+    RuleResult evaluate(const FlowFeatures& fv) const { return evaluate_a(fv); }
 
     bool loaded() const { return loaded_; }
-    size_t rule_count() const { return rules_.size(); }
+    size_t rule_count() const { return rules_a_.size() + rules_b_.size(); }
+    size_t rule_count_a() const { return rules_a_.size(); }
+    size_t rule_count_b() const { return rules_b_.size(); }
 
 private:
-    std::vector<Rule> rules_;
+    static RuleResult evaluate_impl(const std::vector<Rule>& rules, const FlowFeatures& fv);
+
+    std::vector<Rule> rules_a_;
+    std::vector<Rule> rules_b_;
     bool loaded_ = false;
 };

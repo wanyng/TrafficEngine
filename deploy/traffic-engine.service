@@ -32,6 +32,9 @@ ProtectHome=true
 ReadWritePaths=/opt/traffic-engine/logs
 PrivateTmp=true
 
+# 性能: 禁止 OpenMP 线程池膨胀 (LightGBM 会为每个 Booster 创建 OMP pool)
+Environment=OMP_NUM_THREADS=1
+
 # 日志走 journald, 同时引擎自身写 logs/*.jsonl (由 logrotate 轮转)
 StandardOutput=journal
 StandardError=journal

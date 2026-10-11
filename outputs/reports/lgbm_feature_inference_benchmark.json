@@ -1,0 +1,47 @@
+{
+  "dataset": "outputs/datasets/lab_integrated.npz",
+  "note": "Python LightGBM Booster.predict benchmark; use for relative comparison only.",
+  "params": {
+    "npz": "outputs/datasets/lab_integrated.npz",
+    "out": "outputs/reports/lgbm_feature_inference_benchmark.json",
+    "seed": 42,
+    "num_classes_a": 18,
+    "num_leaves": 63,
+    "learning_rate": 0.05,
+    "num_boost_round": 160,
+    "early_stopping_rounds": 30,
+    "n_jobs": 8,
+    "max_eval_rows": 20000,
+    "single_rows": 2000,
+    "repeats": 5
+  },
+  "feature_sets": {
+    "flowstats_only": {
+      "eval_rows": 13465,
+      "batch_total_ms": 29.917528852820396,
+      "batch_us_per_flow": 2.221873661553687,
+      "single_loop_rows": 2000,
+      "single_loop_us_per_flow": 292.8254930302501,
+      "feature_dim": 76,
+      "best_iteration": 117
+    },
+    "flowstats_pstats": {
+      "eval_rows": 13465,
+      "batch_total_ms": 33.280218951404095,
+      "batch_us_per_flow": 2.471609279718091,
+      "single_loop_rows": 2000,
+      "single_loop_us_per_flow": 305.54955545812845,
+      "feature_dim": 166,
+      "best_iteration": 136
+    },
+    "all_features": {
+      "eval_rows": 13465,
+      "batch_total_ms": 35.04091314971447,
+      "batch_us_per_flow": 2.6023700816720736,
+      "single_loop_rows": 2000,
+      "single_loop_us_per_flow": 300.78869219869375,
+      "feature_dim": 196,
+      "best_iteration": 138
+    }
+  }
+}

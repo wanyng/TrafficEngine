@@ -57,22 +57,31 @@ def main():
     # 目录名 -> 规范类名 的补丁 (目录名与 schema 类名不一致者)
     dir_alias = {"cs_beacon": "cobalt_strike", "ligolo": "ligolo_ng"}
 
+    # 子目录行为名 -> layer_b id 映射
+    behavior_to_b = {"tunnel": 1, "c2": 2, "scan": 3, "exfil": 4}
+
     def labeler_by_dir(rec: dict):
-        """按 pcap 所在顶层目录名映射到 18 类 id。比文件名子串更稳。"""
+        """按 pcap 所在目录结构映射: 顶层目录→layer_a, 子目录→layer_b。"""
         pf = rec.get("pcap_file", "")
-        # 取相对 pcap-dir 的第一段目录名
         rel = os.path.relpath(pf, args.pcap_dir) if pf else ""
-        top = rel.split(os.sep)[0].lower() if rel and rel != "." else ""
+        parts = rel.split(os.sep) if rel and rel != "." else []
+        if not parts:
+            return None
+        top = parts[0].lower()
         canon = dir_alias.get(top, top)
-        if canon in name2id:
-            a = name2id[canon]
-            # layer_b 默认: 攻击=2(C2) / vpn=1(C1) / 其它=0
-            attack = set(schema.get("layer_a_groups", {}).get("attack_indices", []))
-            vpn = set(schema.get("layer_a_groups", {}).get("vpn_indices", []))
-            b = 2 if a in attack else (1 if a in vpn else 0)
-            return a, b
-        # 未知目录 -> 交给内置推断 (返回 None 由 process_pcap_dir 处理)
-        return None
+        if canon not in name2id:
+            return None
+        a = name2id[canon]
+        # layer_b: 先尝试从子目录名推断
+        attack = set(schema.get("layer_a_groups", {}).get("attack_indices", []))
+        vpn = set(schema.get("layer_a_groups", {}).get("vpn_indices", []))
+        if len(parts) >= 3:
+            behavior = parts[1].lower()
+            if behavior in behavior_to_b:
+                return a, behavior_to_b[behavior]
+        # 回退默认
+        b = 2 if a in attack else (1 if a in vpn else 0)
+        return a, b
 
     # process_pcap_dir 的 labeler 必须返回 (a,b); 我们包一层: 命不中则用文件名推断
     from data.pcap_loader import _infer_label_from_filename

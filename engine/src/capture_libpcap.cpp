@@ -55,8 +55,12 @@ public:
         }
         if (rc == 0) { pkt.data = nullptr; pkt.caplen = 0; return true; }  // 超时心跳
         if (rc == PCAP_ERROR_BREAK) return false;
-        error_ = std::string("pcap_next_ex 错误: ") + pcap_geterr(handle_);
-        return false;
+        // 偶发错误: 记录但不终止, 视为心跳继续
+        err_count_++;
+        if (err_count_ <= 3)
+            error_ = std::string("pcap_next_ex 错误(已忽略): ") + pcap_geterr(handle_);
+        pkt.data = nullptr; pkt.caplen = 0;
+        return true;
     }
 
     void close() override { if (handle_) { pcap_close(handle_); handle_ = nullptr; } }
@@ -65,6 +69,7 @@ public:
 private:
     pcap_t* handle_ = nullptr;
     int linktype_ = 1;
+    uint64_t err_count_ = 0;
 };
 }  // namespace
 

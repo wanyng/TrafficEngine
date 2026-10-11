@@ -16,6 +16,7 @@
 
 #include <string>
 #include <cstdint>
+#include <cstring>
 #include <cstdio>
 #include <arpa/inet.h>
 
@@ -56,6 +57,21 @@ inline std::string hash_ipv4(uint32_t ip_be, const std::string& salt) {
     char dotted[INET_ADDRSTRLEN] = {0};
     inet_ntop(AF_INET, &a, dotted, sizeof(dotted));
     return "ip_" + salted_hash(dotted, salt, 12);
+}
+
+// 统一128-bit地址 (IPv4-mapped 或 native IPv6) -> 带盐 hash。
+inline std::string hash_ip128(const uint8_t ip[16], const std::string& salt) {
+    // 检测是否为 IPv4-mapped (::ffff:x.x.x.x)
+    static const uint8_t v4_prefix[12] = {0,0,0,0,0,0,0,0,0,0,0xff,0xff};
+    char buf[INET6_ADDRSTRLEN] = {0};
+    if (std::memcmp(ip, v4_prefix, 12) == 0) {
+        struct in_addr a;
+        std::memcpy(&a.s_addr, ip + 12, 4);
+        inet_ntop(AF_INET, &a, buf, sizeof(buf));
+    } else {
+        inet_ntop(AF_INET6, ip, buf, sizeof(buf));
+    }
+    return "ip_" + salted_hash(buf, salt, 12);
 }
 
 }  // namespace hashing

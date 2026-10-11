@@ -21,6 +21,12 @@ struct ModelResult {
     bool is_ood = false;
     // 占位标记: 当前模型未按 18 类充分训练, 结果不可作为准确率/告警依据。
     bool is_placeholder = true;
+
+    // SHAP 解释性 (TreeSHAP via C_API_PREDICT_CONTRIB)
+    bool has_shap = false;
+    bool b_only = false;             // true: 仅 layerB 走了模型 (layerA 由规则确定)
+    std::vector<double> shap_a;      // layer A top-1 类别的 SHAP 值 (num_features 维)
+    std::vector<double> shap_b;      // layer B top-1 类别的 SHAP 值 (可选)
 };
 
 class ModelBackend {
@@ -28,6 +34,25 @@ public:
     virtual ~ModelBackend() = default;
     virtual bool load(const struct EngineConfig& cfg, std::string& err) = 0;
     virtual ModelResult infer(const FlowFeatures& fv) = 0;
+    virtual void infer_batch(const std::vector<FlowFeatures*>& batch,
+                             std::vector<ModelResult>& out) {
+        out.resize(batch.size());
+        for (size_t i = 0; i < batch.size(); ++i)
+            out[i] = infer(*batch[i]);
+    }
+    virtual void infer_batch_b_only(const std::vector<FlowFeatures*>& batch,
+                                    std::vector<ModelResult>& out) {
+        infer_batch(batch, out);
+    }
+    // SHAP 解释: 对单条流计算 TreeSHAP 贡献值, 结果写入 ModelResult.shap_a/shap_b
+    virtual ModelResult infer_with_shap(const FlowFeatures& fv) {
+        return infer(fv);  // 默认不支持, 回退到普通推理
+    }
+    // 仅计算 layerB 的 SHAP (layerA 已由规则确定时使用)
+    virtual ModelResult infer_b_with_shap(const FlowFeatures& fv, int label_b_hint) {
+        (void)label_b_hint;
+        return infer(fv);
+    }
     virtual bool available() const = 0;
     virtual const char* name() const = 0;
 };

@@ -8,14 +8,16 @@
 # =============================================================================
 
 capture:
-  # backend: file | libpcap | dpdk
-  #   file    - 离线读取 pcap 文件 (零依赖, 任意机器可用; 用 --pcap 覆盖路径)
-  #   libpcap - 实时抓取网卡镜像流量 (需编译期 HAVE_LIBPCAP + 运行时 root)
-  #   dpdk    - 预留, 当前为桩, 不可用
+  # backend: file | libpcap | afpacket | dpdk
+  #   file     - 离线读取 pcap 文件 (零依赖, 任意机器可用; 用 --pcap 覆盖路径)
+  #   libpcap  - 实时抓取网卡镜像流量 (需编译期 HAVE_LIBPCAP + 运行时 root)
+  #   afpacket - AF_PACKET + PACKET_FANOUT 多线程收包 (Linux, 10Gbps推荐)
+  #              内核按流hash分发到N个socket, 每个capture线程对应一个worker
+  #   dpdk     - 预留, 当前为桩, 不可用
   backend: "file"
   interface: "enp4s0"               # libpcap 模式: 镜像流量网卡
   pcap_file: ""                     # file 模式: pcap 路径 (可被命令行 --pcap 覆盖)
-  bpf_filter: "ip and (tcp or udp)" # 仅 libpcap 模式生效
+  bpf_filter: "(ip or ip6) and (tcp or (udp and not port 53 and not port 123 and not port 5355)) and not port 80 and not port 25 and not port 137 and not port 138 and not port 139"
   snaplen: 1600
   promisc: true
   timeout_ms: 1000
@@ -45,24 +47,34 @@ model:
   #   rules_only     - 只跑规则, 不调模型
   #   model_shadow   - 调模型但仅作影子结果记录 (当前默认; 模型未充分训练)
   #   rule_then_model- 规则优先, 模型兜底 (需靶场训练完成并验证后才启用)
-  mode: "model_shadow"
+  mode: "rule_then_model"
   backend: "lightgbm"               # lightgbm | onnx (需对应编译开关)
   layer_a_path: "models/lgbm/lgbm_layer_a.txt"
   layer_b_path: "models/lgbm/lgbm_layer_b.txt"
   onnx_path: "outputs/models/model.onnx"
   ood_threshold_path: "outputs/models/ood_threshold.json"
-  # 占位模型标记: 当前 LightGBM/CNN 未按 18 类充分训练, 结果仅供工程占位。
-  # 引擎会在输出中标注 model_status=placeholder, 不作为准确率/告警依据。
-  is_placeholder: true
+  is_placeholder: false
 
 labels:
   schema_path: "configs/label_schema.yaml"
 
 logging:
   dir: "logs"
-  write_features: true              # logs/flow_features.jsonl  (保留30天)
-  write_results: true               # logs/detection_result.jsonl (保留180天)
-  write_explain: true               # logs/explain.jsonl          (保留180天)
+  write_features: false             # logs/flow_features.jsonl (高速流量下默认关闭, 单行最肥)
+  write_results: true               # logs/detection_result.jsonl (按500M轮转, 留20代)
+  write_explain: true               # logs/explain.jsonl (统一: 规则证据 + SHAP 解释)
+  explain_sample_rate: 200          # SHAP采样率: 1=全采样, 200=采样1/200 (降低e_drop)
   hash_salt_file: "configs/hash_salt"   # 脱敏盐文件; 不存在则用内置默认盐(并告警)
   flush_interval_sec: 3             # 日志刷盘间隔
   console_stats_interval_sec: 10    # 控制台打印运行统计的间隔
+
+threads:
+  num_workers: 16           # worker 线程数 - 16个足够(零拷贝下cap_drop=0)，省内存
+  num_model_workers: 16     # model 推理线程数 (每个独立加载模型实例)
+  capture_queue_size: 131072 # 每个 worker 的包队列深度 - 从65536提升到128K
+  model_queue_size: 262144  # 模型推理队列深度
+  writer_queue_size: 1048576 # 写结果队列深度 - 从131072提升到1M缓冲explain队列积压
+
+fast_normal:
+  # 已知安全端口: 规则未命中且目的端口在此列表 → 直接归 normal, 不送模型
+  safe_ports: [88, 135, 136, 137, 138, 139, 389, 445, 464, 636, 3268, 3269, 3389, 5985, 5986]

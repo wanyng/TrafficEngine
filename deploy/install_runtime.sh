@@ -3,20 +3,22 @@
 #
 # 在【目标服务器】上执行 (需 root 或 sudo)。
 # 把当前部署包安装到 /opt/traffic-engine, 注册 systemd 服务与 logrotate。
-# 幂等: 可重复执行以升级 (会覆盖二进制/模型/规则, 保留 logs/)。
+# 幂等: 可重复执行以升级 (覆盖二进制/模型/规则/配置, 保留 logs/ 和 hash_salt)。
 #
-# 用法:  sudo ./install_runtime.sh [--iface <网卡名>] [--mode <运行模式>]
+# 用法:  sudo ./install_runtime.sh [--iface <网卡名>] [--mode <运行模式>] [--backend <后端>]
 set -euo pipefail
 
 PREFIX=/opt/traffic-engine
 SVC_USER=traffic
 IFACE=""
 MODE=""
+BACKEND=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --iface) IFACE="$2"; shift 2 ;;
-    --mode)  MODE="$2";  shift 2 ;;
+    --iface)   IFACE="$2";   shift 2 ;;
+    --mode)    MODE="$2";    shift 2 ;;
+    --backend) BACKEND="$2"; shift 2 ;;
     *) echo "未知参数: $1"; exit 2 ;;
   esac
 done
@@ -27,63 +29,243 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 echo "[install] 源包: $SRC"
 echo "[install] 目标: $PREFIX"
 
-# 1. 依赖检查: 目标机需有 libpcap 运行库
-if ! ldconfig -p | grep -q "libpcap.so"; then
-  echo "[install] 错误: 未检测到 libpcap 运行库。请先安装: apt-get install -y libpcap0.8" >&2
+# 1. 确定最终后端并检查二进制的精确动态依赖。
+# 不能只用 ldconfig 模糊匹配 libpcap.so；例如目标机可能只有
+# libpcap.so.0.8，而新二进制实际需要 libpcap.so.1。
+if [[ -n "$IFACE" && -z "$BACKEND" ]]; then
+  BACKEND="afpacket"
+fi
+
+MISSING_DEPS=""
+if [[ -x "$SRC/bin/traffic-engine" ]]; then
+  MISSING_DEPS="$(ldd "$SRC/bin/traffic-engine" 2>&1 | awk '/not found/{print}')"
+fi
+if [[ -n "$MISSING_DEPS" ]]; then
+  echo "[install] 错误: 部署包存在未满足的动态库依赖:" >&2
+  echo "$MISSING_DEPS" >&2
+  echo "[install] 请安装与 NEEDED 中 SONAME 完全匹配的运行库，或重新打包为无该依赖的版本。" >&2
   exit 1
 fi
 
-# 2. 创建服务账户 (无登录, 无家目录)
+# AF_PACKET 收包本身不依赖 libpcap，但配置 BPF 的编译需要目标机提供
+# libpcap 运行库。安装阶段明确告知降级行为，避免把成功收包误认为过滤已生效。
+if [[ "$BACKEND" == "afpacket" ]]; then
+  PCAP_RUNTIME=0
+  if command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -qE 'libpcap\.so(\.|$)'; then
+    PCAP_RUNTIME=1
+  fi
+  if [[ "$PCAP_RUNTIME" == "0" ]]; then
+    echo "[install] 警告: 本机没有 libpcap 环境，libpcap 模式无法启用。" >&2
+    echo "[install]        AF_PACKET V3 可实时收包，但本包不会应用 capture.bpf_filter 配置。" >&2
+    echo "[install]        如需 BPF 过滤，请安装 libpcap 运行库后重新安装/启动。" >&2
+  fi
+fi
+
+# 2. 停止旧服务 (避免 Text file busy)
+if systemctl is-active --quiet traffic-engine 2>/dev/null; then
+  systemctl stop traffic-engine
+  echo "[install] 已停止旧服务"
+fi
+
+# 2.5 备份旧版本 (便于回滚)
+if [[ -f "$PREFIX/bin/traffic-engine" ]]; then
+  BACKUP_DIR="$PREFIX/.backup_$(date +%Y%m%d_%H%M%S)"
+  mkdir -p "$BACKUP_DIR"
+  cp -a "$PREFIX/bin" "$BACKUP_DIR/" 2>/dev/null || true
+  cp -a "$PREFIX/lib" "$BACKUP_DIR/" 2>/dev/null || true
+  cp -a "$PREFIX/configs" "$BACKUP_DIR/" 2>/dev/null || true
+  cp -a "$PREFIX/models" "$BACKUP_DIR/" 2>/dev/null || true
+  cp -a "$PREFIX/rules" "$BACKUP_DIR/" 2>/dev/null || true
+  echo "[install] 旧版本已备份到 $BACKUP_DIR"
+  echo "[install]   回滚方法: systemctl stop traffic-engine && cp -a $BACKUP_DIR/* $PREFIX/ && systemctl start traffic-engine"
+fi
+
+# 3. 创建服务账户 (无登录, 无家目录)
 if ! id "$SVC_USER" &>/dev/null; then
   useradd --system --no-create-home --shell /usr/sbin/nologin "$SVC_USER"
   echo "[install] 已创建服务账户: $SVC_USER"
 fi
 
-# 3. 安装文件 (保留既有 logs/)
+# 4. 安装文件 (保留既有 logs/)
 mkdir -p "$PREFIX"/{bin,lib,configs,rules,models/lgbm,logs,docs}
 cp -f "$SRC/bin/traffic-engine"      "$PREFIX/bin/"
 cp -f "$SRC/lib/"*.so                "$PREFIX/lib/"
 cp -f "$SRC/rules/rules.yaml"        "$PREFIX/rules/"
 cp -f "$SRC/models/lgbm/"*.txt       "$PREFIX/models/lgbm/"
 cp -rf "$SRC/docs/."                 "$PREFIX/docs/" 2>/dev/null || true
-# 配置: 首次安装才拷, 已存在则保留 (避免覆盖现场调整); 升级配置用 .new 旁置
-for c in engine_config.yaml label_schema.yaml feature_contract.yaml hash_salt; do
-  [[ -f "$SRC/configs/$c" ]] || continue
-  if [[ -f "$PREFIX/configs/$c" ]]; then
-    cp -f "$SRC/configs/$c" "$PREFIX/configs/$c.new"
-    echo "[install] 已存在 $c, 新版旁置为 $c.new (请手动比对)"
-  else
-    cp -f "$SRC/configs/$c" "$PREFIX/configs/$c"
-  fi
-done
+[[ -f "$SRC/uninstall.sh" ]] && cp -f "$SRC/uninstall.sh" "$PREFIX/" && chmod +x "$PREFIX/uninstall.sh"
 
-# 4. 可选: 命令行覆盖网卡 / 运行模式 (用 sed 改部署内配置)
+# 5. 配置文件策略:
+#    - engine_config / feature_contract / label_schema: 总是覆盖 (跟模型/二进制耦合)
+#    - hash_salt: 首次安装才拷 (保持 flow_id 脱敏一致性)
+for c in engine_config.yaml label_schema.yaml feature_contract.yaml; do
+  [[ -f "$SRC/configs/$c" ]] || continue
+  cp -f "$SRC/configs/$c" "$PREFIX/configs/$c"
+done
+if [[ -f "$SRC/configs/hash_salt" && ! -f "$PREFIX/configs/hash_salt" ]]; then
+  cp -f "$SRC/configs/hash_salt" "$PREFIX/configs/hash_salt"
+fi
+
+# 6. 命令行覆盖: 网卡 / 运行模式 / 收包后端 (sed patch 部署配置)
 if [[ -n "$IFACE" ]]; then
   sed -i -E "s|^( *interface: *).*|\1\"$IFACE\"|" "$PREFIX/configs/engine_config.yaml"
-  sed -i -E "s|^( *backend: *\")file(\".*)|\1libpcap\2|" "$PREFIX/configs/engine_config.yaml"
-  echo "[install] 已设置抓包网卡=$IFACE, backend=libpcap"
+  echo "[install] 已设置抓包网卡=$IFACE"
+fi
+if [[ -n "$BACKEND" ]]; then
+  # 只替换 capture 段下的 backend, 不动 model.backend
+  sed -i -E "/^capture:/,/^[a-z]/ s|^( *backend: *).*|\1\"$BACKEND\"|" "$PREFIX/configs/engine_config.yaml"
+  echo "[install] 已设置收包后端=$BACKEND"
 fi
 if [[ -n "$MODE" ]]; then
   sed -i -E "s|^( *mode: *).*|\1\"$MODE\"|" "$PREFIX/configs/engine_config.yaml"
   echo "[install] 已设置运行模式=$MODE"
 fi
 
-# 5. 权限
+# 7. 权限
 chown -R "$SVC_USER:$SVC_USER" "$PREFIX"
 chmod +x "$PREFIX/bin/traffic-engine"
 
-# 6. systemd + logrotate
+# 8. systemd + logrotate + 高频轮转定时器
 cp -f "$SRC/traffic-engine.service" /etc/systemd/system/
 cp -f "$SRC/logrotate_traffic_engine.conf" /etc/logrotate.d/traffic-engine
+
+# 按大小轮转需要高频触发 (系统默认每天才检查一次, 10Gbps下远远不够)
+# 创建 systemd timer 每10分钟触发一次 logrotate
+cat > /etc/systemd/system/traffic-engine-logrotate.service <<'EOF'
+[Unit]
+Description=Logrotate for traffic-engine logs
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/logrotate /etc/logrotate.d/traffic-engine
+EOF
+
+cat > /etc/systemd/system/traffic-engine-logrotate.timer <<'EOF'
+[Unit]
+Description=Run traffic-engine logrotate every 10 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl enable --now traffic-engine-logrotate.timer
+echo "[install] 已安装日志轮转定时器 (每10分钟检查一次)"
+
+# 9. 安装可解释性面板文件 (仅拷贝, 不自动装依赖)
+VIEW_PREFIX="$PREFIX/view"
+if [[ -d "$SRC/view" && -f "$SRC/view/app.py" ]]; then
+  echo "[install] 安装可解释性面板..."
+  mkdir -p "$VIEW_PREFIX"
+  cp -rf "$SRC/view/." "$VIEW_PREFIX/"
+  chmod +x "$VIEW_PREFIX/start.sh"
+  chown -R "$SVC_USER:$SVC_USER" "$VIEW_PREFIX"
+  if [[ -f "$SRC/traffic-view.service" ]]; then
+    cp -f "$SRC/traffic-view.service" /etc/systemd/system/
+  fi
+  echo "[install] 可解释面板文件已安装到 $VIEW_PREFIX"
+fi
+
 systemctl daemon-reload
-echo "[install] 已注册 systemd 服务与 logrotate。"
+
+# 10. 启动引擎服务
+systemctl enable traffic-engine
+systemctl restart traffic-engine
+
+# 10.5 启动后健康检查：给模型加载、环形缓冲区初始化留出最多 30 秒。
+echo "[install] 等待引擎启动..."
+ENGINE_READY=false
+for _ in $(seq 1 30); do
+  if systemctl is-active --quiet traffic-engine; then
+    ENGINE_READY=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$ENGINE_READY" != true ]]; then
+  echo "[install] 错误: 引擎在 30 秒内未能启动，请检查以下日志:" >&2
+  journalctl -u traffic-engine -b -n 80 --no-pager -l >&2 || true
+  echo "[install]   如需回滚，请使用上方备份目录恢复" >&2
+  exit 1
+fi
+# 检查启动窗口内的致命错误；服务可能因 Restart=on-failure 恰好处于 active，
+# 但实际正在反复重启。
+ERRORS=$(journalctl -u traffic-engine --since "30 seconds ago" --no-pager 2>/dev/null | grep -c "\[fatal\]" || true)
+if [[ "$ERRORS" -gt 0 ]]; then
+  echo "[install] 错误: 引擎启动后报告致命错误，请检查:" >&2
+  journalctl -u traffic-engine --since "30 seconds ago" --no-pager | grep "\[fatal\]" >&2 || true
+  exit 1
+fi
+echo "[install] 引擎启动成功，运行正常"
+
+# 11. 可解释面板依赖诊断 (仅检查, 不自动安装)
+if [[ -d "$VIEW_PREFIX" ]]; then
+  echo ""
+  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  echo "[view] 可解释面板依赖检查:"
+  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  VIEW_READY=true
+
+  if command -v uv &>/dev/null; then
+    echo "  [OK] uv $(uv --version 2>/dev/null | awk '{print $2}')"
+  else
+    echo "  [缺失] uv"
+    echo "         安装: curl -LsSf https://astral.sh/uv/install.sh | sh"
+    VIEW_READY=false
+  fi
+
+  PY_OK=false
+  for py in python3.11 python3.12 python3.13 python3.14; do
+    if command -v "$py" &>/dev/null; then
+      echo "  [OK] $py"
+      PY_OK=true
+      break
+    fi
+  done
+  if [[ "$PY_OK" == false ]]; then
+    echo "  [缺失] Python >=3.11"
+    echo "         安装: apt install -y python3.11 python3.11-venv"
+    echo "         或:   uv python install 3.11"
+    VIEW_READY=false
+  fi
+
+  if ldconfig -p 2>/dev/null | grep -q "libgomp.so"; then
+    echo "  [OK] libgomp1"
+  else
+    echo "  [缺失] libgomp1 (lightgbm 运行时依赖)"
+    echo "         安装: apt install -y libgomp1"
+    VIEW_READY=false
+  fi
+
+  if [[ -x "$VIEW_PREFIX/.venv/bin/streamlit" ]]; then
+    echo "  [OK] .venv 已就绪"
+  else
+    echo "  [未创建] .venv"
+    echo "         创建: cd $VIEW_PREFIX"
+    echo "               sudo -u $SVC_USER uv venv .venv --python 3.11"
+    echo "               sudo -u $SVC_USER uv pip install -p .venv -r pyproject.toml"
+    VIEW_READY=false
+  fi
+
+  echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  if [[ "$VIEW_READY" == true ]]; then
+    systemctl enable --now traffic-view
+    echo "[view] 依赖完备, 面板服务已启动 (端口 8501)"
+  else
+    echo "[view] 依赖不完整, 面板服务未启动。"
+    echo "[view] 请按上述提示手动安装后执行:"
+    echo "       systemctl enable --now traffic-view"
+  fi
+fi
 
 echo ""
-echo "[install] 完成。后续操作:"
-echo "  1. 确认网卡:    ip link            # 找到镜像流量网卡名"
-echo "  2. 设网卡(若未设): sudo sed -i 's/interface:.*/interface: \"<网卡>\"/' $PREFIX/configs/engine_config.yaml"
-echo "                    并把 backend 改为 libpcap"
-echo "  3. 启动:        sudo systemctl enable --now traffic-engine"
-echo "  4. 看状态:      systemctl status traffic-engine"
-echo "  5. 看日志:      journalctl -u traffic-engine -f"
-echo "                 tail -f $PREFIX/logs/detection_result.jsonl"
+echo "[install] 完成。引擎服务已启动。"
+echo "  查看状态: systemctl status traffic-engine"
+echo "  查看日志: journalctl -u traffic-engine -f"
+echo "           tail -f $PREFIX/logs/detection_result.jsonl"
+if [[ -d "$VIEW_PREFIX" ]]; then
+  echo "  可解释面板: systemctl status traffic-view"
+fi

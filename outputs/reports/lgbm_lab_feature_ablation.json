@@ -1,0 +1,923 @@
+{
+  "dataset": "outputs/datasets/lab_integrated.npz",
+  "split_method": "stratified",
+  "split_sizes": {
+    "train": 62836,
+    "val": 13464,
+    "test": 13466
+  },
+  "num_classes": {
+    "layer_a": 18,
+    "layer_b": 5
+  },
+  "params": {
+    "num_leaves": 63,
+    "learning_rate": 0.05,
+    "num_boost_round": 400,
+    "early_stopping_rounds": 50,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 5,
+    "max_bin": 63
+  },
+  "experiments": {
+    "flowstats_only": {
+      "features": [
+        "flowstats"
+      ],
+      "feature_dim": 76,
+      "layer_a": {
+        "accuracy": 0.9937620674290807,
+        "macro_f1": 0.991829800396528,
+        "weighted_f1": 0.9937647611384692,
+        "macro_recall": 0.9906546462088378,
+        "macro_precision": 0.9930272851541517,
+        "best_iteration": 129
+      },
+      "layer_b": {
+        "accuracy": 0.9942818951433239,
+        "macro_f1": 0.9689930363046768,
+        "weighted_f1": 0.9942879759336546,
+        "macro_recall": 0.9698114744330306,
+        "macro_precision": 0.9683136562858214,
+        "best_iteration": 114
+      },
+      "path_accuracy": 0.9884895291846131,
+      "top_features": {
+        "layer_a": [
+          {
+            "feature": "fwd_packet_length_max",
+            "gain": 297142.7235264948
+          },
+          {
+            "feature": "fwd_packet_length_min",
+            "gain": 216116.53638997924
+          },
+          {
+            "feature": "bwd_packet_length_min",
+            "gain": 171602.54124302632
+          },
+          {
+            "feature": "fwd_packet_length_std",
+            "gain": 143280.46715567162
+          },
+          {
+            "feature": "ack_flag_count",
+            "gain": 141407.49569923631
+          },
+          {
+            "feature": "bwd_packet_length_max",
+            "gain": 134736.85816783557
+          },
+          {
+            "feature": "fwd_psh_flags",
+            "gain": 125368.33795688432
+          },
+          {
+            "feature": "max_packet_length",
+            "gain": 97661.95501475105
+          },
+          {
+            "feature": "bwd_packet_length_mean",
+            "gain": 89238.81173851881
+          },
+          {
+            "feature": "total_length_fwd_packets",
+            "gain": 80216.09853327267
+          },
+          {
+            "feature": "bwd_psh_flags",
+            "gain": 78664.7623292964
+          },
+          {
+            "feature": "syn_flag_count",
+            "gain": 73709.98148643317
+          },
+          {
+            "feature": "min_packet_length",
+            "gain": 73202.39260721827
+          },
+          {
+            "feature": "rst_flag_count",
+            "gain": 68600.72949146102
+          },
+          {
+            "feature": "bwd_packets_per_sec",
+            "gain": 60045.58168570918
+          }
+        ],
+        "layer_b": [
+          {
+            "feature": "ack_flag_count",
+            "gain": 221499.99082052248
+          },
+          {
+            "feature": "bwd_packet_length_mean",
+            "gain": 218809.452438517
+          },
+          {
+            "feature": "fwd_packet_length_max",
+            "gain": 162020.20008888544
+          },
+          {
+            "feature": "fwd_packet_length_min",
+            "gain": 158640.35961090997
+          },
+          {
+            "feature": "down_up_ratio",
+            "gain": 125813.11087556748
+          },
+          {
+            "feature": "bwd_packet_length_max",
+            "gain": 118135.3103581025
+          },
+          {
+            "feature": "max_packet_length",
+            "gain": 117922.51013253273
+          },
+          {
+            "feature": "min_packet_length",
+            "gain": 71123.63926782853
+          },
+          {
+            "feature": "avg_bwd_segment_size",
+            "gain": 48604.1734722982
+          },
+          {
+            "feature": "total_length_fwd_packets",
+            "gain": 46203.28194790161
+          },
+          {
+            "feature": "packet_length_mean",
+            "gain": 35086.719627789505
+          },
+          {
+            "feature": "fwd_packet_length_std",
+            "gain": 31444.43171202739
+          },
+          {
+            "feature": "subflow_fwd_bytes",
+            "gain": 27146.0190886491
+          },
+          {
+            "feature": "total_bwd_packets",
+            "gain": 25136.911641700146
+          },
+          {
+            "feature": "fwd_packet_length_mean",
+            "gain": 22179.46291851762
+          }
+        ]
+      }
+    },
+    "pstats_only": {
+      "features": [
+        "pstats"
+      ],
+      "feature_dim": 90,
+      "layer_a": {
+        "accuracy": 0.995173028367741,
+        "macro_f1": 0.99121947401214,
+        "weighted_f1": 0.9951535186342602,
+        "macro_recall": 0.9875871231529744,
+        "macro_precision": 0.9952239913009656,
+        "best_iteration": 140
+      },
+      "layer_b": {
+        "accuracy": 0.9976979058369226,
+        "macro_f1": 0.9879534754665894,
+        "weighted_f1": 0.9976990308712169,
+        "macro_recall": 0.9883071368295745,
+        "macro_precision": 0.9876252201034266,
+        "best_iteration": 129
+      },
+      "path_accuracy": 0.9932422397148374,
+      "top_features": {
+        "layer_a": [
+          {
+            "feature": "pstats_pkt3_size",
+            "gain": 417726.7327256069
+          },
+          {
+            "feature": "pstats_pkt1_ipt",
+            "gain": 287952.92499126995
+          },
+          {
+            "feature": "pstats_pkt7_size",
+            "gain": 228983.63251527987
+          },
+          {
+            "feature": "pstats_pkt1_size",
+            "gain": 228754.14264792166
+          },
+          {
+            "feature": "pstats_pkt0_size",
+            "gain": 210578.36325228977
+          },
+          {
+            "feature": "pstats_pkt8_size",
+            "gain": 126947.21893829702
+          },
+          {
+            "feature": "pstats_pkt2_size",
+            "gain": 86128.5828149331
+          },
+          {
+            "feature": "pstats_pkt4_size",
+            "gain": 84853.51138411234
+          },
+          {
+            "feature": "pstats_pkt16_ipt",
+            "gain": 80508.95437025024
+          },
+          {
+            "feature": "pstats_pkt5_size",
+            "gain": 79665.0516880533
+          },
+          {
+            "feature": "pstats_pkt7_direction",
+            "gain": 73881.43237975074
+          },
+          {
+            "feature": "pstats_pkt12_size",
+            "gain": 67179.39818670531
+          },
+          {
+            "feature": "pstats_pkt11_size",
+            "gain": 48677.60080389581
+          },
+          {
+            "feature": "pstats_pkt2_ipt",
+            "gain": 42025.705328966156
+          },
+          {
+            "feature": "pstats_pkt4_ipt",
+            "gain": 41649.481942412946
+          }
+        ],
+        "layer_b": [
+          {
+            "feature": "pstats_pkt3_size",
+            "gain": 327556.03737370955
+          },
+          {
+            "feature": "pstats_pkt1_size",
+            "gain": 190842.31346832812
+          },
+          {
+            "feature": "pstats_pkt2_size",
+            "gain": 182543.32013639717
+          },
+          {
+            "feature": "pstats_pkt7_size",
+            "gain": 106697.1007659836
+          },
+          {
+            "feature": "pstats_pkt11_size",
+            "gain": 102556.7284634597
+          },
+          {
+            "feature": "pstats_pkt0_size",
+            "gain": 89470.20696040305
+          },
+          {
+            "feature": "pstats_pkt8_direction",
+            "gain": 85348.18798403932
+          },
+          {
+            "feature": "pstats_pkt12_size",
+            "gain": 80010.95214433044
+          },
+          {
+            "feature": "pstats_pkt5_size",
+            "gain": 57023.06084137802
+          },
+          {
+            "feature": "pstats_pkt29_size",
+            "gain": 46560.71659197314
+          },
+          {
+            "feature": "pstats_pkt10_size",
+            "gain": 45631.928554020174
+          },
+          {
+            "feature": "pstats_pkt15_size",
+            "gain": 42338.01764964964
+          },
+          {
+            "feature": "pstats_pkt1_ipt",
+            "gain": 35015.205905441006
+          },
+          {
+            "feature": "pstats_pkt1_direction",
+            "gain": 27857.11798559789
+          },
+          {
+            "feature": "pstats_pkt4_ipt",
+            "gain": 25424.346891417543
+          }
+        ]
+      }
+    },
+    "behavior_only": {
+      "features": [
+        "behavior"
+      ],
+      "feature_dim": 30,
+      "layer_a": {
+        "accuracy": 0.9867815238378137,
+        "macro_f1": 0.9762548072722446,
+        "weighted_f1": 0.9867780921392654,
+        "macro_recall": 0.975051713886931,
+        "macro_precision": 0.9775217850168829,
+        "best_iteration": 145
+      },
+      "layer_b": {
+        "accuracy": 0.9911629288578643,
+        "macro_f1": 0.9562089408906157,
+        "weighted_f1": 0.9911593581261451,
+        "macro_recall": 0.9560861115937718,
+        "macro_precision": 0.9563324163036496,
+        "best_iteration": 126
+      },
+      "path_accuracy": 0.9792811525323036,
+      "top_features": {
+        "layer_a": [
+          {
+            "feature": "behavior_15",
+            "gain": 344753.3350550917
+          },
+          {
+            "feature": "behavior_10",
+            "gain": 316678.835573137
+          },
+          {
+            "feature": "behavior_9",
+            "gain": 247551.299164523
+          },
+          {
+            "feature": "behavior_11",
+            "gain": 214981.97900002528
+          },
+          {
+            "feature": "behavior_28",
+            "gain": 160659.17160681443
+          },
+          {
+            "feature": "behavior_19",
+            "gain": 107886.17950947225
+          },
+          {
+            "feature": "behavior_17",
+            "gain": 98757.74586507065
+          },
+          {
+            "feature": "behavior_8",
+            "gain": 96891.99130415682
+          },
+          {
+            "feature": "behavior_13",
+            "gain": 95689.59857072003
+          },
+          {
+            "feature": "behavior_1",
+            "gain": 92613.84581859932
+          },
+          {
+            "feature": "behavior_6",
+            "gain": 85215.68034894022
+          },
+          {
+            "feature": "behavior_14",
+            "gain": 85017.05335336924
+          },
+          {
+            "feature": "behavior_12",
+            "gain": 69554.10216508154
+          },
+          {
+            "feature": "behavior_3",
+            "gain": 68276.34261727676
+          },
+          {
+            "feature": "behavior_21",
+            "gain": 52534.87671748726
+          }
+        ],
+        "layer_b": [
+          {
+            "feature": "behavior_15",
+            "gain": 477928.1783911469
+          },
+          {
+            "feature": "behavior_14",
+            "gain": 189405.243713798
+          },
+          {
+            "feature": "behavior_12",
+            "gain": 145621.07193632197
+          },
+          {
+            "feature": "behavior_11",
+            "gain": 109329.60071253222
+          },
+          {
+            "feature": "behavior_10",
+            "gain": 87771.96063468565
+          },
+          {
+            "feature": "behavior_19",
+            "gain": 78639.91779739919
+          },
+          {
+            "feature": "behavior_8",
+            "gain": 71979.1601891027
+          },
+          {
+            "feature": "behavior_17",
+            "gain": 71152.39608944904
+          },
+          {
+            "feature": "behavior_13",
+            "gain": 69017.88711560548
+          },
+          {
+            "feature": "behavior_1",
+            "gain": 64987.67050640484
+          },
+          {
+            "feature": "behavior_7",
+            "gain": 38386.91931415382
+          },
+          {
+            "feature": "behavior_28",
+            "gain": 38377.5414891596
+          },
+          {
+            "feature": "behavior_6",
+            "gain": 31764.84096791101
+          },
+          {
+            "feature": "behavior_3",
+            "gain": 27370.345862147806
+          },
+          {
+            "feature": "behavior_0",
+            "gain": 26417.503222178122
+          }
+        ]
+      }
+    },
+    "flowstats_pstats": {
+      "features": [
+        "flowstats",
+        "pstats"
+      ],
+      "feature_dim": 166,
+      "layer_a": {
+        "accuracy": 0.9969552948165751,
+        "macro_f1": 0.9958383112633176,
+        "weighted_f1": 0.9969550097062366,
+        "macro_recall": 0.9951290785827194,
+        "macro_precision": 0.9965649112577597,
+        "best_iteration": 123
+      },
+      "layer_b": {
+        "accuracy": 0.9975493836328531,
+        "macro_f1": 0.9874943960805685,
+        "weighted_f1": 0.997551762861335,
+        "macro_recall": 0.9881717055827342,
+        "macro_precision": 0.9868199020553323,
+        "best_iteration": 115
+      },
+      "path_accuracy": 0.994875983959602,
+      "top_features": {
+        "layer_a": [
+          {
+            "feature": "pstats_pkt3_size",
+            "gain": 296589.97513460595
+          },
+          {
+            "feature": "pstats_pkt7_size",
+            "gain": 194979.41356239407
+          },
+          {
+            "feature": "bwd_packet_length_min",
+            "gain": 175847.4492121619
+          },
+          {
+            "feature": "pstats_pkt1_ipt",
+            "gain": 150171.15198170368
+          },
+          {
+            "feature": "fwd_packet_length_min",
+            "gain": 146148.81392582715
+          },
+          {
+            "feature": "pstats_pkt8_size",
+            "gain": 133833.77924208008
+          },
+          {
+            "feature": "fwd_psh_flags",
+            "gain": 102072.27563633116
+          },
+          {
+            "feature": "min_packet_length",
+            "gain": 89066.04510564922
+          },
+          {
+            "feature": "ack_flag_count",
+            "gain": 86515.61964176499
+          },
+          {
+            "feature": "pstats_pkt12_size",
+            "gain": 81943.94442744312
+          },
+          {
+            "feature": "max_packet_length",
+            "gain": 70472.27963444049
+          },
+          {
+            "feature": "bwd_psh_flags",
+            "gain": 63771.545863972344
+          },
+          {
+            "feature": "rst_flag_count",
+            "gain": 62012.87390653351
+          },
+          {
+            "feature": "pstats_pkt11_size",
+            "gain": 58957.167949767696
+          },
+          {
+            "feature": "pstats_pkt0_size",
+            "gain": 48165.95665468871
+          }
+        ],
+        "layer_b": [
+          {
+            "feature": "pstats_pkt3_size",
+            "gain": 318666.8633575955
+          },
+          {
+            "feature": "ack_flag_count",
+            "gain": 189502.19434307425
+          },
+          {
+            "feature": "pstats_pkt2_size",
+            "gain": 154337.26497570417
+          },
+          {
+            "feature": "min_packet_length",
+            "gain": 89877.61615774037
+          },
+          {
+            "feature": "pstats_pkt7_size",
+            "gain": 80336.05621138426
+          },
+          {
+            "feature": "max_packet_length",
+            "gain": 72508.82923107313
+          },
+          {
+            "feature": "pstats_pkt12_size",
+            "gain": 66481.680222469
+          },
+          {
+            "feature": "pstats_pkt10_size",
+            "gain": 52525.897695895044
+          },
+          {
+            "feature": "pstats_pkt11_size",
+            "gain": 51259.66424600032
+          },
+          {
+            "feature": "down_up_ratio",
+            "gain": 49372.30427463
+          },
+          {
+            "feature": "total_length_fwd_packets",
+            "gain": 47089.54934107167
+          },
+          {
+            "feature": "pstats_pkt4_ipt",
+            "gain": 38852.62122949286
+          },
+          {
+            "feature": "pstats_pkt8_direction",
+            "gain": 37282.18926431845
+          },
+          {
+            "feature": "total_length_bwd_packets",
+            "gain": 35384.37944333792
+          },
+          {
+            "feature": "fwd_packet_length_max",
+            "gain": 32994.23123616896
+          }
+        ]
+      }
+    },
+    "flowstats_behavior": {
+      "features": [
+        "flowstats",
+        "behavior"
+      ],
+      "feature_dim": 106,
+      "layer_a": {
+        "accuracy": 0.9959156393880885,
+        "macro_f1": 0.9938255084300723,
+        "weighted_f1": 0.9959173413165459,
+        "macro_recall": 0.9933785180141995,
+        "macro_precision": 0.9942896834687232,
+        "best_iteration": 124
+      },
+      "layer_b": {
+        "accuracy": 0.995767117184019,
+        "macro_f1": 0.9774909295730945,
+        "weighted_f1": 0.995770892020639,
+        "macro_recall": 0.9781478682684949,
+        "macro_precision": 0.9768564409091491,
+        "best_iteration": 110
+      },
+      "path_accuracy": 0.9921283231843161,
+      "top_features": {
+        "layer_a": [
+          {
+            "feature": "fwd_packet_length_max",
+            "gain": 208512.99396376003
+          },
+          {
+            "feature": "fwd_packet_length_min",
+            "gain": 191985.18156927687
+          },
+          {
+            "feature": "behavior_9",
+            "gain": 190901.51855700093
+          },
+          {
+            "feature": "bwd_packet_length_min",
+            "gain": 170134.39138840445
+          },
+          {
+            "feature": "max_packet_length",
+            "gain": 150530.344890257
+          },
+          {
+            "feature": "fwd_packet_length_std",
+            "gain": 124369.41784250062
+          },
+          {
+            "feature": "ack_flag_count",
+            "gain": 109636.05136720547
+          },
+          {
+            "feature": "bwd_packet_length_max",
+            "gain": 103173.22022328722
+          },
+          {
+            "feature": "bwd_packet_length_mean",
+            "gain": 101944.42375534607
+          },
+          {
+            "feature": "min_packet_length",
+            "gain": 87047.74588771297
+          },
+          {
+            "feature": "total_length_fwd_packets",
+            "gain": 74473.46265081794
+          },
+          {
+            "feature": "behavior_10",
+            "gain": 66568.39370696289
+          },
+          {
+            "feature": "behavior_19",
+            "gain": 55683.86093955925
+          },
+          {
+            "feature": "fwd_psh_flags",
+            "gain": 52851.83271418334
+          },
+          {
+            "feature": "rst_flag_count",
+            "gain": 50220.929229827496
+          }
+        ],
+        "layer_b": [
+          {
+            "feature": "behavior_15",
+            "gain": 209992.36978592564
+          },
+          {
+            "feature": "bwd_packet_length_mean",
+            "gain": 180529.2438681738
+          },
+          {
+            "feature": "ack_flag_count",
+            "gain": 171434.9125393266
+          },
+          {
+            "feature": "min_packet_length",
+            "gain": 142746.3332974771
+          },
+          {
+            "feature": "bwd_packet_length_max",
+            "gain": 104355.15355726663
+          },
+          {
+            "feature": "fwd_packet_length_min",
+            "gain": 94043.82080785217
+          },
+          {
+            "feature": "fwd_packet_length_max",
+            "gain": 92947.55286660962
+          },
+          {
+            "feature": "max_packet_length",
+            "gain": 77259.54495226305
+          },
+          {
+            "feature": "total_length_fwd_packets",
+            "gain": 66336.08978961284
+          },
+          {
+            "feature": "behavior_14",
+            "gain": 54812.569356216285
+          },
+          {
+            "feature": "packet_length_mean",
+            "gain": 54601.442874647226
+          },
+          {
+            "feature": "fwd_packet_length_std",
+            "gain": 38748.309770585234
+          },
+          {
+            "feature": "behavior_10",
+            "gain": 31318.719311850986
+          },
+          {
+            "feature": "total_bwd_packets",
+            "gain": 24401.764283020202
+          },
+          {
+            "feature": "behavior_11",
+            "gain": 24118.716388222034
+          }
+        ]
+      }
+    },
+    "all_features": {
+      "features": [
+        "flowstats",
+        "pstats",
+        "behavior"
+      ],
+      "feature_dim": 196,
+      "layer_a": {
+        "accuracy": 0.9967325115104708,
+        "macro_f1": 0.9947903089910892,
+        "weighted_f1": 0.9967336247504162,
+        "macro_recall": 0.9948926833160813,
+        "macro_precision": 0.9947032051047731,
+        "best_iteration": 121
+      },
+      "layer_b": {
+        "accuracy": 0.9974008614287836,
+        "macro_f1": 0.9864605402934143,
+        "weighted_f1": 0.9974052787680315,
+        "macro_recall": 0.9874434937024485,
+        "macro_precision": 0.9855034662829754,
+        "best_iteration": 117
+      },
+      "path_accuracy": 0.9945046784494281,
+      "top_features": {
+        "layer_a": [
+          {
+            "feature": "pstats_pkt3_size",
+            "gain": 272775.6504526667
+          },
+          {
+            "feature": "pstats_pkt7_size",
+            "gain": 202433.74929541812
+          },
+          {
+            "feature": "behavior_9",
+            "gain": 197781.75196406883
+          },
+          {
+            "feature": "pstats_pkt1_ipt",
+            "gain": 185690.84511172556
+          },
+          {
+            "feature": "pstats_pkt8_size",
+            "gain": 156242.49015922178
+          },
+          {
+            "feature": "bwd_packet_length_min",
+            "gain": 150215.158741325
+          },
+          {
+            "feature": "fwd_packet_length_min",
+            "gain": 122343.77778914297
+          },
+          {
+            "feature": "ack_flag_count",
+            "gain": 89482.34972770014
+          },
+          {
+            "feature": "pstats_pkt12_size",
+            "gain": 76583.88480451446
+          },
+          {
+            "feature": "min_packet_length",
+            "gain": 72141.36525401747
+          },
+          {
+            "feature": "pstats_pkt0_size",
+            "gain": 70755.09471016421
+          },
+          {
+            "feature": "pstats_pkt1_size",
+            "gain": 68282.71224006881
+          },
+          {
+            "feature": "pstats_pkt16_ipt",
+            "gain": 67974.71857522339
+          },
+          {
+            "feature": "pstats_pkt11_size",
+            "gain": 60087.63003517121
+          },
+          {
+            "feature": "behavior_19",
+            "gain": 55943.48065614433
+          }
+        ],
+        "layer_b": [
+          {
+            "feature": "pstats_pkt3_size",
+            "gain": 221167.14786622356
+          },
+          {
+            "feature": "behavior_15",
+            "gain": 216400.1492419816
+          },
+          {
+            "feature": "ack_flag_count",
+            "gain": 202155.4970688091
+          },
+          {
+            "feature": "pstats_pkt2_size",
+            "gain": 146599.08510965845
+          },
+          {
+            "feature": "pstats_pkt11_size",
+            "gain": 115454.24619331656
+          },
+          {
+            "feature": "min_packet_length",
+            "gain": 86381.37478755768
+          },
+          {
+            "feature": "max_packet_length",
+            "gain": 67643.08537533475
+          },
+          {
+            "feature": "pstats_pkt4_ipt",
+            "gain": 39585.635677675105
+          },
+          {
+            "feature": "pstats_pkt12_size",
+            "gain": 38501.39248058912
+          },
+          {
+            "feature": "total_length_fwd_packets",
+            "gain": 35410.58457980569
+          },
+          {
+            "feature": "pstats_pkt0_size",
+            "gain": 32518.77508844455
+          },
+          {
+            "feature": "pstats_pkt10_size",
+            "gain": 32353.764491522652
+          },
+          {
+            "feature": "pstats_pkt1_size",
+            "gain": 32231.087526871946
+          },
+          {
+            "feature": "fwd_packet_length_min",
+            "gain": 29746.716358694946
+          },
+          {
+            "feature": "total_bwd_packets",
+            "gain": 24370.667339052172
+          }
+        ]
+      }
+    }
+  }
+}

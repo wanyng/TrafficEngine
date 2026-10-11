@@ -2,6 +2,8 @@
 #include "engine_config.h"
 #include "yaml_lite.h"
 #include <iostream>
+#include <thread>
+#include <algorithm>
 
 const char* run_mode_name(RunMode m) {
     switch (m) {
@@ -84,9 +86,34 @@ EngineConfig EngineConfig::load(const std::string& path) {
         c.write_features   = lg["write_features"].as_bool(c.write_features);
         c.write_results    = lg["write_results"].as_bool(c.write_results);
         c.write_explain    = lg["write_explain"].as_bool(c.write_explain);
+        c.explain_sample_rate = lg["explain_sample_rate"].as_int(c.explain_sample_rate);
         c.hash_salt_file   = lg["hash_salt_file"].as_string(c.hash_salt_file);
         c.flush_interval_sec = lg["flush_interval_sec"].as_int(c.flush_interval_sec);
         c.console_stats_interval_sec = lg["console_stats_interval_sec"].as_int(c.console_stats_interval_sec);
+    }
+
+    const auto& th = root["threads"];
+    if (th.is_map()) {
+        c.num_workers         = th["num_workers"].as_int(c.num_workers);
+        c.num_model_workers   = th["num_model_workers"].as_int(c.num_model_workers);
+        c.capture_queue_size  = th["capture_queue_size"].as_int(c.capture_queue_size);
+        c.model_queue_size    = th["model_queue_size"].as_int(c.model_queue_size);
+        c.writer_queue_size   = th["writer_queue_size"].as_int(c.writer_queue_size);
+    }
+    if (c.num_workers <= 0) {
+        int hw = static_cast<int>(std::thread::hardware_concurrency());
+        c.num_workers = std::max(1, hw - 2);
+    }
+    if (c.num_model_workers <= 0) c.num_model_workers = 4;
+
+    const auto& fn = root["fast_normal"];
+    if (fn.is_map()) {
+        const auto& sp = fn["safe_ports"];
+        if (sp.is_seq()) {
+            c.safe_ports.clear();
+            for (const auto& item : sp.seq_items)
+                c.safe_ports.push_back(static_cast<uint16_t>(std::stoi(item.scalar)));
+        }
     }
 
     return c;
@@ -96,7 +123,8 @@ void EngineConfig::print_summary() const {
     std::cout << "==================== 引擎配置 ====================\n";
     std::cout << "  capture.backend     : " << capture_backend
               << (capture_backend == "file" ? "  (pcap: " + pcap_file + ")" :
-                  capture_backend == "libpcap" ? "  (iface: " + interface + ")" : "")
+                  capture_backend == "libpcap" ? "  (iface: " + interface + ")" :
+                  capture_backend == "afpacket" ? "  (iface: " + interface + ", fanout×" + std::to_string(num_workers) + ")" : "")
               << "\n";
     std::cout << "  run mode            : " << run_mode_name(mode) << "\n";
     std::cout << "  rule engine         : " << (rule_enabled ? "on" : "off")
@@ -109,5 +137,11 @@ void EngineConfig::print_summary() const {
     std::cout << "  log dir             : " << log_dir << "\n";
     std::cout << "  flow idle/active/minpk: " << idle_timeout_sec << "/"
               << active_timeout_sec << " s, min_pk=" << min_packets << "\n";
+    std::cout << "  threads             : workers=" << num_workers
+              << " model_workers=" << num_model_workers
+              << " cap_q=" << capture_queue_size
+              << " model_q=" << model_queue_size
+              << " writer_q=" << writer_queue_size << "\n";
+    std::cout << "  fast_normal ports   : " << safe_ports.size() << " 个\n";
     std::cout << "==================================================\n";
 }

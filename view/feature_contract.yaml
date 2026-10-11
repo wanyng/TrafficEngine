@@ -1,0 +1,122 @@
+# =============================================================================
+# 特征约定 (feature_contract.yaml)   feature_version: v1
+#
+# 锁定 Python 离线特征 与 C++ 在线特征 的字段定义、顺序、口径、单位
+#
+# status 字段说明:
+#   implemented   - C++ 在线引擎已按相同口径计算。
+#   zero_fill     - 恒置 0。nfstream这些字段本身也恒为0或不支持,双方一致不影响特征对齐。
+#   approx        - C++ 用近似公式, 与nfstream采用相同近似, 双方一致。
+# =============================================================================
+
+version: "v1"
+
+pstats:
+  seq_len: 30
+  fields:
+    - name: "pkt_size"
+      definition: "包长(L2 线长 wirelen), 裁剪到 max_value"
+      max_value: 1460
+      status: implemented
+    - name: "direction"
+      definition: "发起方->响应方 = +1, 反向 = -1"
+      status: implemented
+    - name: "ipt"
+      definition: "双向流内与前一包的到达时间间隔, 单位秒, 先取绝对值再裁剪; 首包=0"
+      max_value: 15.0
+      status: implemented
+      
+  # C++ 先输出统一口径的 PSTATS 原始值；如果某个模型需要标准化，
+  # 由模型推理后端读取训练时保存的 feature_pipeline.json 再处理。
+  normalize: "deferred_to_model_backend"
+
+flowstats:
+  dim: 76
+  # 时间单位: us; 字节: L2 线长
+  unit_time: "microseconds"
+  unit_bytes: "L2_wirelen_bytes"
+  fields:
+    - {idx: 0,  name: "flow_duration",            status: implemented, note: "last_ts - first_ts, us"}
+    - {idx: 1,  name: "total_fwd_packets",        status: implemented}
+    - {idx: 2,  name: "total_bwd_packets",        status: implemented}
+    - {idx: 3,  name: "total_length_fwd_packets", status: implemented, note: "fwd L2 线长字节和"}
+    - {idx: 4,  name: "total_length_bwd_packets", status: implemented}
+    - {idx: 5,  name: "fwd_packet_length_max",    status: implemented}
+    - {idx: 6,  name: "fwd_packet_length_min",    status: implemented}
+    - {idx: 7,  name: "fwd_packet_length_mean",   status: implemented}
+    - {idx: 8,  name: "fwd_packet_length_std",    status: implemented, note: "总体标准差(除以N)"}
+    - {idx: 9,  name: "bwd_packet_length_max",    status: implemented}
+    - {idx: 10, name: "bwd_packet_length_min",    status: implemented}
+    - {idx: 11, name: "bwd_packet_length_mean",   status: implemented}
+    - {idx: 12, name: "bwd_packet_length_std",    status: implemented}
+    - {idx: 13, name: "flow_bytes_per_sec",       status: implemented, note: "双向字节/持续秒"}
+    - {idx: 14, name: "flow_packets_per_sec",     status: implemented}
+    - {idx: 15, name: "flow_iat_mean",            status: implemented, note: "双向相邻包间隔均值, us"}
+    - {idx: 16, name: "flow_iat_std",             status: implemented}
+    - {idx: 17, name: "flow_iat_max",             status: implemented}
+    - {idx: 18, name: "flow_iat_min",             status: implemented}
+    - {idx: 19, name: "fwd_iat_total",            status: implemented, note: "fwd方向首末包间隔, us"}
+    - {idx: 20, name: "fwd_iat_mean",             status: implemented}
+    - {idx: 21, name: "fwd_iat_std",              status: implemented}
+    - {idx: 22, name: "fwd_iat_max",              status: implemented}
+    - {idx: 23, name: "fwd_iat_min",              status: implemented}
+    - {idx: 24, name: "bwd_iat_total",            status: implemented}
+    - {idx: 25, name: "bwd_iat_mean",             status: implemented}
+    - {idx: 26, name: "bwd_iat_std",              status: implemented}
+    - {idx: 27, name: "bwd_iat_max",              status: implemented}
+    - {idx: 28, name: "bwd_iat_min",              status: implemented}
+    - {idx: 29, name: "fwd_psh_flags",            status: implemented, note: "fwd方向PSH置位包数"}
+    - {idx: 30, name: "bwd_psh_flags",            status: implemented}
+    - {idx: 31, name: "fwd_urg_flags",            status: implemented}
+    - {idx: 32, name: "bwd_urg_flags",            status: implemented}
+    - {idx: 33, name: "fwd_header_length",        status: approx, note: "近似: fwd包数*20, 与nfstream一致"}
+    - {idx: 34, name: "bwd_header_length",        status: approx, note: "近似: bwd包数*20"}
+    - {idx: 35, name: "fwd_packets_per_sec",      status: implemented}
+    - {idx: 36, name: "bwd_packets_per_sec",      status: implemented}
+    - {idx: 37, name: "min_packet_length",        status: implemented, note: "双向最小包长"}
+    - {idx: 38, name: "max_packet_length",        status: implemented}
+    - {idx: 39, name: "packet_length_mean",       status: implemented}
+    - {idx: 40, name: "packet_length_std",        status: implemented}
+    - {idx: 41, name: "packet_length_variance",   status: implemented, note: "std^2"}
+    - {idx: 42, name: "fin_flag_count",           status: implemented}
+    - {idx: 43, name: "syn_flag_count",           status: implemented}
+    - {idx: 44, name: "rst_flag_count",           status: implemented}
+    - {idx: 45, name: "psh_flag_count",           status: implemented}
+    - {idx: 46, name: "ack_flag_count",           status: implemented}
+    - {idx: 47, name: "urg_flag_count",           status: implemented}
+    - {idx: 48, name: "cwe_flag_count",           status: implemented, note: "CWR 置位包数"}
+    - {idx: 49, name: "ece_flag_count",           status: implemented}
+    - {idx: 50, name: "down_up_ratio",            status: implemented, note: "bwd包数/fwd包数"}
+    - {idx: 51, name: "average_packet_size",      status: implemented, note: "= 双向均值包长"}
+    - {idx: 52, name: "avg_fwd_segment_size",     status: implemented, note: "= fwd均值包长"}
+    - {idx: 53, name: "avg_bwd_segment_size",     status: implemented}
+    - {idx: 54, name: "fwd_avg_bytes_per_bulk",   status: zero_fill, note: "nfstream不支持, 双方=0"}
+    - {idx: 55, name: "fwd_avg_packets_per_bulk", status: zero_fill}
+    - {idx: 56, name: "fwd_avg_bulk_rate",        status: zero_fill}
+    - {idx: 57, name: "bwd_avg_bytes_per_bulk",   status: zero_fill}
+    - {idx: 58, name: "bwd_avg_packets_per_bulk", status: zero_fill}
+    - {idx: 59, name: "bwd_avg_bulk_rate",        status: zero_fill}
+    - {idx: 60, name: "subflow_fwd_packets",      status: implemented, note: "= total_fwd_packets"}
+    - {idx: 61, name: "subflow_fwd_bytes",        status: implemented, note: "= total_length_fwd"}
+    - {idx: 62, name: "subflow_bwd_packets",      status: implemented}
+    - {idx: 63, name: "subflow_bwd_bytes",        status: implemented}
+    - {idx: 64, name: "init_win_bytes_fwd",       status: zero_fill, note: "nfstream未实现, 双方=0"}
+    - {idx: 65, name: "init_win_bytes_bwd",       status: zero_fill}
+    - {idx: 66, name: "act_data_pkt_fwd",         status: approx, note: "近似=fwd包数, 与nfstream一致"}
+    - {idx: 67, name: "min_seg_size_forward",     status: zero_fill}
+    - {idx: 68, name: "active_mean",              status: zero_fill}
+    - {idx: 69, name: "active_std",               status: zero_fill}
+    - {idx: 70, name: "active_max",               status: zero_fill}
+    - {idx: 71, name: "active_min",               status: zero_fill}
+    - {idx: 72, name: "idle_mean",                status: zero_fill}
+    - {idx: 73, name: "idle_std",                 status: zero_fill}
+    - {idx: 74, name: "idle_max",                 status: zero_fill}
+    - {idx: 75, name: "idle_min",                 status: zero_fill}
+
+metadata:
+  save_payload: false
+  save_plain_sni: false
+  save_sni_hash: true
+  save_ja3_hash: true
+  save_ja3s_hash: true
+  save_cert_hash: true

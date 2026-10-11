@@ -2,8 +2,12 @@
 """
 tools/export_lgbm_rules.py
 
-从训练好的 LightGBM (layer_a) 导出高置信、可解释的规则到 rules/rules.yaml,
+从训练好的 LightGBM 模型导出高置信、可解释的规则到 rules/rules.yaml,
 供 C++ 规则引擎 (engine/src/rule_engine.cpp) 加载。
+
+当前 layer_a / layer_b 分别是两个 LightGBM 模型文件, 因此规则导出也分两次执行:
+  1. 先用 lgbm_layer_a.txt 导出 layerA 规则;
+  2. 再用 lgbm_layer_b.txt 加 --layer b --append 追加 layerB 规则。
 
 方法 (经确认: 在标注特征集上实测精确率):
   1. 遍历每棵树, 树 t 属于类别 (t % num_class)。
@@ -27,6 +31,16 @@ tools/export_lgbm_rules.py
       --schema   configs/label_schema.yaml \
       --contract configs/feature_contract.yaml \
       --out      rules/rules.yaml \
+      --layer a \
+      --min-precision 0.95 --min-support 50 --top-k 4 --max-depth 4
+
+  python tools/export_lgbm_rules.py \
+      --model    outputs/models/lgbm_lab/lgbm/lgbm_layer_b.txt \
+      --npz      outputs/datasets/lab_20260611.npz \
+      --schema   configs/label_schema.yaml \
+      --contract configs/feature_contract.yaml \
+      --out      rules/rules.yaml \
+      --layer b --append \
       --min-precision 0.95 --min-support 50 --top-k 4 --max-depth 4
 """
 from __future__ import annotations
@@ -56,9 +70,10 @@ def load_contract_names(contract_path: str) -> list[str]:
 def load_schema(schema_path: str):
     with open(schema_path, "r", encoding="utf-8") as fh:
         s = yaml.safe_load(fh)
-    id2name = {int(i): c for i, c in s["layer_a"]["classes"].items()}
+    id2name_a = {int(i): c for i, c in s["layer_a"]["classes"].items()}
+    id2name_b = {int(i): c for i, c in s["layer_b"]["classes"].items()}
     groups = s.get("layer_a_groups", {})
-    return id2name, groups
+    return id2name_a, id2name_b, groups
 
 
 def extract_paths(model, class_id: int, num_class: int, max_depth: int,
@@ -161,6 +176,10 @@ def main():
     ap.add_argument("--max-depth", type=int, default=4, help="路径最大条件数")
     ap.add_argument("--leaf-value-min", type=float, default=0.0,
                     help="强正向叶子阈值 (leaf_value >= 此值才视为该类证据)")
+    ap.add_argument("--layer", default="a", choices=["a", "b"],
+                    help="导出哪一层的规则: a=layer_a, b=layer_b")
+    ap.add_argument("--append", action="store_true",
+                    help="追加到已有规则文件 (用于先导出 a 再追加 b)")
     args = ap.parse_args()
 
     import lightgbm as lgb
@@ -168,15 +187,18 @@ def main():
     num_class = model.num_model_per_iteration()
 
     contract_names = load_contract_names(args.contract)
-    id2name, groups = load_schema(args.schema)
+    id2name_a, id2name_b, groups = load_schema(args.schema)
 
     d = np.load(args.npz, allow_pickle=True)
     X = d["flowstats"].astype(np.float64)
-    y = d["layer_a"]
+
+    layer_key = "layer_a" if args.layer == "a" else "layer_b"
+    id2name = id2name_a if args.layer == "a" else id2name_b
+    y = d[layer_key]
     present = sorted(set(y.tolist()))
     class_total = {c: int((y == c).sum()) for c in present}
 
-    print(f"[export] 模型类数={num_class}; 标注集类别={present}")
+    print(f"[export] layer={args.layer} 模型类数={num_class}; 标注集类别={present}")
     print(f"[export] precision>={args.min_precision} support>={args.min_support} "
           f"top_k={args.top_k} max_depth={args.max_depth}\n")
 
@@ -184,11 +206,10 @@ def main():
     rid = 0
     for cid in range(num_class):
         if cid not in class_total or class_total[cid] == 0:
-            continue  # 该类无标注样本, 无法实测, 跳过
+            continue
         cname = id2name.get(cid, f"class_{cid}")
         raw_paths = extract_paths(model, cid, num_class, args.max_depth,
                                   args.leaf_value_min)
-        # 合并条件 + 去重
         seen = set()
         candidates = []
         for p in raw_paths:
@@ -201,7 +222,6 @@ def main():
             seen.add(sig)
             candidates.append(conds)
 
-        # 实测 precision/coverage
         scored = []
         for conds in candidates:
             m = rule_mask(X, conds)
@@ -231,31 +251,39 @@ def main():
                     f"实测精确率{precision:.1%} 覆盖率{coverage:.1%} (命中{hit}流, 由LightGBM导出)")
             all_rules.append({
                 "id": f"lgbm_{cname}_{rid:04d}",
-                "layer": "a",
+                "layer": args.layer,
                 "label": cname,
                 "confidence": round(float(precision), 4),
                 "explanation_zh": expl,
                 "conditions": cond_list,
             })
 
+    # 追加模式: 读取已有规则并合并
+    existing_rules = []
+    if args.append and os.path.exists(args.out):
+        with open(args.out, "r", encoding="utf-8") as fh:
+            existing_doc = yaml.safe_load(fh)
+        if existing_doc and "rules" in existing_doc:
+            existing_rules = existing_doc["rules"]
+
     out_doc = {
         "version": "v1-lgbm",
         "_meta": {
             "generated_by": "tools/export_lgbm_rules.py",
             "model": os.path.basename(args.model),
+            "layer": args.layer,
             "min_precision": args.min_precision,
             "min_support": args.min_support,
             "note": ("规则由 LightGBM 决策路径导出, 阈值为原始 flowstats 空间 (与引擎一致)。"
-                     "未覆盖的类别表示当前标注数据中无样本, 待 STEP-6 多源补充后重跑本工具。"),
+                     "未覆盖的类别表示当前标注数据中无样本, 待补充后重跑本工具。"),
         },
-        "rules": all_rules,
+        "rules": existing_rules + all_rules,
     }
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
-        # width 设极大: 禁止长字符串折行, 保证每个标量单行,
-        # 与 C++ 引擎的轻量 YAML 解析器 (不支持多行标量续行) 兼容。
         yaml.safe_dump(out_doc, fh, allow_unicode=True, sort_keys=False, width=10**9)
-    print(f"\n[export] 共导出 {len(all_rules)} 条规则 -> {args.out}")
+    print(f"\n[export] 共导出 {len(all_rules)} 条 layer_{args.layer} 规则"
+          f" (文件总计 {len(existing_rules) + len(all_rules)} 条) -> {args.out}")
 
 
 if __name__ == "__main__":

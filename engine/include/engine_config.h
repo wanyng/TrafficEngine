@@ -5,6 +5,7 @@
 
 #include <string>
 #include <cstdint>
+#include <vector>
 
 // 运行模式 (对齐方案 §1.0)。
 enum class RunMode {
@@ -22,7 +23,7 @@ struct EngineConfig {
     std::string capture_backend = "file";
     std::string interface = "enp4s0";
     std::string pcap_file;
-    std::string bpf_filter = "ip and (tcp or udp)";
+    std::string bpf_filter = "ip and (tcp or (udp and not port 53 and not port 123 and not port 5355)) and not port 80 and not port 25 and not port 137 and not port 138 and not port 139";
     int snaplen = 1600;
     bool promisc = true;
     int timeout_ms = 1000;
@@ -63,9 +64,23 @@ struct EngineConfig {
     bool write_features = true;
     bool write_results = true;
     bool write_explain = true;
+    int explain_sample_rate = 100;     // SHAP采样率: 1表示全采样, 100表示采样1/100
     std::string hash_salt_file = "configs/hash_salt";
     int flush_interval_sec = 3;
     int console_stats_interval_sec = 10;
+
+    // threads
+    int num_workers = 4;               // worker 线程数, 0=auto(CPU核-2, min 1)
+    int num_model_workers = 4;         // model 推理线程数
+    int capture_queue_size = 65536;    // 每个 worker 的包队列深度
+    int model_queue_size = 32768;      // 模型推理队列深度
+    int writer_queue_size = 131072;    // 写结果队列深度
+
+    // fast_normal: 已知安全端口预过滤 (规则未命中且命中此端口 → 直接归 normal)
+    std::vector<uint16_t> safe_ports = {
+        88, 135, 136, 137, 138, 139, 389, 445, 464, 636,
+        3268, 3269, 3389, 5985, 5986
+    };
 
     // 从 yaml 文件加载; 解析失败抛 std::runtime_error。
     static EngineConfig load(const std::string& path);

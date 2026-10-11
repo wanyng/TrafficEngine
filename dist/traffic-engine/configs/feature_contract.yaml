@@ -1,8 +1,7 @@
 # =============================================================================
 # 特征约定 (feature_contract.yaml)   feature_version: v1
 #
-# 锁定 Python 离线特征 与 C++ 在线特征 的字段定义、顺序、口径、单位,
-# 是 tools/compare_features.py 的比对依据。
+# 锁定 Python 离线特征 与 C++ 在线特征 的字段定义、顺序、口径、单位
 #
 # 重要约定 (与 Python 侧 features/flowstats.py + data/pcap_loader.py 对齐):
 #   - 字节/包长口径: L2 线长 (wirelen = pcap 帧原始 hdr->len, 含以太网头/填充/VLAN)。
@@ -58,7 +57,7 @@ flowstats:
     - {idx: 5,  name: "fwd_packet_length_max",    status: implemented}
     - {idx: 6,  name: "fwd_packet_length_min",    status: implemented}
     - {idx: 7,  name: "fwd_packet_length_mean",   status: implemented}
-    - {idx: 8,  name: "fwd_packet_length_std",    status: implemented, note: "总体标准差(除以N)"}
+    - {idx: 8,  name: "fwd_packet_length_std",    status: implemented, note: "乘以N/(N-1)"}
     - {idx: 9,  name: "bwd_packet_length_max",    status: implemented}
     - {idx: 10, name: "bwd_packet_length_min",    status: implemented}
     - {idx: 11, name: "bwd_packet_length_mean",   status: implemented}

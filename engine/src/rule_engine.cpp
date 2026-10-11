@@ -39,7 +39,8 @@ std::string RuleCondition::to_text(double actual) const {
 
 bool RuleEngine::load(const std::string& path, const FeatureContract& contract,
                       const LabelSchema& schema, std::string& err) {
-    rules_.clear();
+    rules_a_.clear();
+    rules_b_.clear();
     loaded_ = false;
     if (!file_exists(path)) {
         err = "规则文件不存在 (规则模式将无命中): " + path;
@@ -60,14 +61,19 @@ bool RuleEngine::load(const std::string& path, const FeatureContract& contract,
         r.label       = rn["label"].as_string();
         r.confidence  = rn["confidence"].as_double(0);
         r.explanation_zh = rn["explanation_zh"].as_string();
-        r.label_id    = schema.a_id(r.label);
+
+        if (r.layer == "b") {
+            r.label_id = schema.b_id(r.label);
+        } else {
+            r.label_id = schema.a_id(r.label);
+        }
 
         bool ok = true;
         for (const auto& cn : rn["conditions"].seq_items) {
             RuleCondition c;
             c.feature = cn["feature"].as_string();
             c.feature_idx = contract.idx_of(c.feature);
-            if (c.feature_idx < 0) { ok = false; break; }  // 未知字段, 跳过整条规则
+            if (c.feature_idx < 0) { ok = false; break; }
             try { c.op = parse_op(cn["op"].as_string(">")); }
             catch (...) { ok = false; break; }
             if (c.op == RuleOp::IN) {
@@ -78,7 +84,11 @@ bool RuleEngine::load(const std::string& path, const FeatureContract& contract,
             r.conditions.push_back(std::move(c));
         }
         if (!ok || r.conditions.empty()) { skipped++; continue; }
-        rules_.push_back(std::move(r));
+
+        if (r.layer == "b")
+            rules_b_.push_back(std::move(r));
+        else
+            rules_a_.push_back(std::move(r));
     }
     loaded_ = true;
     if (skipped > 0)
@@ -86,13 +96,13 @@ bool RuleEngine::load(const std::string& path, const FeatureContract& contract,
     return true;
 }
 
-RuleResult RuleEngine::evaluate(const FlowFeatures& fv) const {
+RuleResult RuleEngine::evaluate_impl(const std::vector<Rule>& rules, const FlowFeatures& fv) {
     RuleResult res;
     double best_conf = -1;
     const Rule* best = nullptr;
     std::vector<std::string> best_evidence;
 
-    for (const auto& r : rules_) {
+    for (const auto& r : rules) {
         bool all = true;
         std::vector<std::string> ev;
         for (const auto& c : r.conditions) {
@@ -131,4 +141,12 @@ RuleResult RuleEngine::evaluate(const FlowFeatures& fv) const {
             res.evidence_zh.push_back(best->explanation_zh);
     }
     return res;
+}
+
+RuleResult RuleEngine::evaluate_a(const FlowFeatures& fv) const {
+    return evaluate_impl(rules_a_, fv);
+}
+
+RuleResult RuleEngine::evaluate_b(const FlowFeatures& fv) const {
+    return evaluate_impl(rules_b_, fv);
 }

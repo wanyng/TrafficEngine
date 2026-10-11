@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 #include <vector>
 #include <unordered_map>
 #include <cmath>
@@ -16,19 +17,23 @@
 
 // 归一化双向五元组 key: 对 (ip,port) 端点排序, 使双向同 key。
 struct FlowKey {
-    uint32_t ip_lo = 0, ip_hi = 0;
+    uint8_t ip_lo[16] = {}, ip_hi[16] = {};
     uint16_t port_lo = 0, port_hi = 0;
     uint8_t  protocol = 0;
     bool operator==(const FlowKey& o) const {
-        return ip_lo==o.ip_lo && ip_hi==o.ip_hi && port_lo==o.port_lo
-            && port_hi==o.port_hi && protocol==o.protocol;
+        return std::memcmp(ip_lo, o.ip_lo, 16)==0 && std::memcmp(ip_hi, o.ip_hi, 16)==0
+            && port_lo==o.port_lo && port_hi==o.port_hi && protocol==o.protocol;
     }
 };
 struct FlowKeyHash {
     std::size_t operator()(const FlowKey& k) const {
         std::size_t h = 1469598103934665603ULL;
         auto mix = [&](uint64_t v){ h ^= v; h *= 1099511628211ULL; };
-        mix(k.ip_lo); mix(k.ip_hi);
+        uint64_t t;
+        std::memcpy(&t, k.ip_lo, 8); mix(t);
+        std::memcpy(&t, k.ip_lo+8, 8); mix(t);
+        std::memcpy(&t, k.ip_hi, 8); mix(t);
+        std::memcpy(&t, k.ip_hi+8, 8); mix(t);
         mix((static_cast<uint64_t>(k.port_lo)<<16) | k.port_hi);
         mix(k.protocol);
         return h;
@@ -78,7 +83,7 @@ struct FlowFeatures {
     std::vector<float> flowstats;  // 76
 
     // 元信息 (脱敏/日志用; 方向为发起方视角)
-    uint32_t init_ip = 0, resp_ip = 0;     // 网络字节序
+    uint8_t  init_ip[16] = {}, resp_ip[16] = {};
     uint16_t init_port = 0, resp_port = 0;
     uint8_t  protocol = 0;
     uint64_t first_ts_ns = 0, last_ts_ns = 0;
@@ -91,7 +96,7 @@ struct FlowState {
     uint64_t id = 0;
 
     // 发起方端点 (首包决定)
-    uint32_t init_ip = 0, resp_ip = 0;
+    uint8_t init_ip[16] = {}, resp_ip[16] = {};
     uint16_t init_port = 0, resp_port = 0;
     bool init_set = false;
 
@@ -151,6 +156,7 @@ public:
 
     size_t active_flows() const { return table_.size(); }
     uint64_t total_flows() const { return flow_counter_; }
+    uint64_t rejected_flows() const { return reject_counter_; }
 
 private:
     FlowKey make_key(const ParsedPacket& p) const;
@@ -159,5 +165,6 @@ private:
     std::unordered_map<FlowKey, FlowState, FlowKeyHash> table_;
     std::vector<FlowFeatures> stage1_q_, stage2_q_;
     uint64_t flow_counter_ = 0;
+    uint64_t reject_counter_ = 0;
     const EngineConfig* cfg_ = nullptr;
 };

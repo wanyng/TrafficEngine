@@ -1,0 +1,18 @@
+[Unit]
+Description=Traffic Model Explain View (Streamlit)
+After=network.target traffic-engine.service
+Wants=traffic-engine.service
+
+[Service]
+Type=simple
+User=traffic
+Group=traffic
+WorkingDirectory=/opt/traffic-engine/view
+ExecStart=/bin/bash /opt/traffic-engine/view/start.sh
+Restart=on-failure
+RestartSec=5
+Environment=PORT=8501
+Environment=HOST=0.0.0.0
+
+[Install]
+WantedBy=multi-user.target
