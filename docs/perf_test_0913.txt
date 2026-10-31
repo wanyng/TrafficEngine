@@ -1,0 +1,74 @@
+uts-test@uts-test:/tmp$ sudo bash /tmp/perf_test.sh enp0s6 60
+========================================
+ traffic-engine 性能测试
+ 网卡: enp0s6 | 采样: 60秒
+ 开始时间: Sun Sep 13 04:58:33 AM UTC 2026
+========================================
+
+【1】测试环境
+主机名: uts-test
+内核: 5.15.0-187-generic
+CPU: Hygon Dhyana Processor
+核数: 32
+内存: 125Gi
+网卡驱动: i40e
+网卡速率: 10000Mb/s
+二进制: fea88ac9a56fb236...
+
+【2】吞吐量（采样 60 秒）
+入口带宽:        3.791 Gbps
+包速率:          394081 pps (.394 Mpps)
+引擎读包增量:    8152455 pkts (60秒内)
+日志写出速率:    2712 行/秒
+网卡 dropped:    +0
+网卡 missed:     +34628106
+丢包率:          59.4239%
+
+【3】引擎内部状态（最新 [stats] 行）
+Sep 13 04:59:27 uts-test traffic-engine[192314]: [stats] pkts=829020469 rule=214452 normal_fast=1696529 model_sent=14515592 model_done=14515592 model_fail=0 mq=0/262144 cap_drop=0 overflow=0 w_drop=0 e_drop=0 e_ok=73586 flows=318715 flow_reject=0 wq=0/1048576 eq=43202/1048576
+
+cap_drop(收包丢弃):     0
+overflow(模型队列满):   0
+w_drop(写结果丢弃):     0
+e_drop(写解释丢弃):     0
+flow_reject(流表满):    0
+mq(模型队列水位):       0/262144
+flows(活动流数):        318715
+
+【4】CPU 与内存
+PID: 192314 | CPU: 366% | MEM: 3.6% | RSS: 4637.6 MB | 线程: 36 | 运行时间: 01:45:04
+
+【5】网卡硬件统计（drop/miss/error 相关）
+     rx_missed_errors: 1793353009
+     port.rx_discards: 5025
+
+【6】日志健康
+detection_result: 1441582 行, 529M
+  警告: 最后10行中有 9 行JSON无效
+explain: 114330 行, 275M
+
+【7】决策来源分布（最近1000条）
+    917 model
+     74 fast_normal
+      9 rule
+
+【8】磁盘空间
+日志分区: 总量 490G | 已用 52G (12%) | 剩余 413G
+
+【9】服务状态
+active
+traffic-engine: 运行中
+active
+traffic-view: 运行中
+
+【10】最近错误日志（5分钟内）
+Sep 13 04:58:46 uts-test traffic-engine[192314]: [stats] pkts=823578010 rule=213047 normal_fast=1685435 model_sent=14420352 model_done=14420139 model_fail=0 mq=10/262144 cap_drop=0 overflow=0 w_drop=0 e_drop=0 e_ok=73110 flows=318902 flow_reject=0 wq=5/1048576 eq=42862/1048576
+Sep 13 04:58:56 uts-test traffic-engine[192314]: [stats] pkts=824949968 rule=213421 normal_fast=1688313 model_sent=14444540 model_done=14444540 model_fail=0 mq=0/262144 cap_drop=0 overflow=0 w_drop=0 e_drop=0 e_ok=73232 flows=319356 flow_reject=0 wq=0/1048576 eq=42950/1048576
+Sep 13 04:59:07 uts-test traffic-engine[192314]: [stats] pkts=826328838 rule=213789 normal_fast=1691098 model_sent=14467922 model_done=14467922 model_fail=0 mq=0/262144 cap_drop=0 overflow=0 w_drop=0 e_drop=0 e_ok=73348 flows=319342 flow_reject=0 wq=0/1048576 eq=43031/1048576
+Sep 13 04:59:17 uts-test traffic-engine[192314]: [stats] pkts=827690822 rule=214121 normal_fast=1693819 model_sent=14491755 model_done=14491755 model_fail=0 mq=0/262144 cap_drop=0 overflow=0 w_drop=0 e_drop=0 e_ok=73467 flows=319064 flow_reject=0 wq=0/1048576 eq=43114/1048576
+Sep 13 04:59:27 uts-test traffic-engine[192314]: [stats] pkts=829020469 rule=214452 normal_fast=1696529 model_sent=14515592 model_done=14515592 model_fail=0 mq=0/262144 cap_drop=0 overflow=0 w_drop=0 e_drop=0 e_ok=73586 flows=318715 flow_reject=0 wq=0/1048576 eq=43202/1048576
+
+========================================
+ 测试完成: Sun Sep 13 04:59:37 AM UTC 2026
+========================================
+uts-test@uts-test:/tmp$

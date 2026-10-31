@@ -24,7 +24,6 @@ Thumbs.db
 # data / outputs
 datasets/
 outputs/datasets/
-docs/
 
 # model weights
 *.pt
@@ -37,5 +36,10 @@ docs/
 .env
 *.key
 *.pem
-*.md
 outputs/public_pcap_sample/*.pcap
+
+# Uploaded packet archives and temporary transfer files
+/pcaps.zip
+/tunnel_pcaps.zip
+/.pcaps.zip.upload-*
+/.tunnel_pcaps_*
