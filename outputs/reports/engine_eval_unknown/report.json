@@ -1,0 +1,183 @@
+{
+  "pcap_dir": "datasets/unknown_eval",
+  "capture_filter": "(ip or ip6) and (tcp or (udp and not port 53 and not port 123 and not port 5355)) and not port 80 and not port 25 and not port 137 and not port 138 and not port 139",
+  "scope": "目录内全部流",
+  "files": 48,
+  "engine_flows": 10786,
+  "evaluated_flows": 8321,
+  "no_payload_flows": 2465,
+  "engine_seconds": 38.44593954086304,
+  "split_expected": null,
+  "split_matched": null,
+  "unknown_enabled": true,
+  "layer_a": {
+    "n": 8321,
+    "accuracy": 0.9494,
+    "macro_f1": null,
+    "per_class": [],
+    "confusion_matrix": {
+      "labels": [
+        "clash",
+        "netch",
+        "normal",
+        "shadowsocks",
+        "tor",
+        "unknown",
+        "v2ray"
+      ],
+      "matrix": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          17,
+          58,
+          5,
+          164,
+          47,
+          7900,
+          130
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    }
+  },
+  "layer_b": {
+    "n": 8321,
+    "accuracy": 0.9494,
+    "macro_f1": null,
+    "per_class": [],
+    "confusion_matrix": {
+      "labels": [
+        "B0_none",
+        "C1_tunnel",
+        "unknown"
+      ],
+      "matrix": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          5,
+          416,
+          7900
+        ]
+      ]
+    }
+  },
+  "unknown_a": {
+    "unknown_rate": 0.9494,
+    "accuracy_accepted": 0.0,
+    "unknown_rate_by_class": {
+      "unknown": 0.9494
+    }
+  },
+  "unknown_eval": {
+    "by_source": {
+      "freenet": {
+        "n": 1128,
+        "unknown": 0.9973404255319149,
+        "normal": 0.0,
+        "known": 0.0026595744680851063,
+        "top": "shadowsocks 3"
+      },
+      "i2p": {
+        "n": 1489,
+        "unknown": 0.9919408999328408,
+        "normal": 0.0,
+        "known": 0.008059100067159167,
+        "top": "netch 10, tor 2"
+      },
+      "zeronet": {
+        "n": 5704,
+        "unknown": 0.9288218793828892,
+        "normal": 0.0008765778401122019,
+        "known": 0.0703015427769986,
+        "top": "shadowsocks 161, v2ray 130, netch 48"
+      }
+    }
+  },
+  "sources": [
+    "expert",
+    "model",
+    "no_payload",
+    "ood",
+    "rule"
+  ],
+  "source_by_class": {
+    "freenet": {
+      "model": 3,
+      "ood": 1125,
+      "no_payload": 6
+    },
+    "i2p": {
+      "ood": 1477,
+      "no_payload": 314,
+      "model": 12
+    },
+    "zeronet": {
+      "no_payload": 2145,
+      "ood": 5298,
+      "model": 360,
+      "expert": 45,
+      "rule": 1
+    }
+  }
+}

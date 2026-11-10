@@ -21,6 +21,20 @@ inline void map_v4(const uint8_t* v4, uint8_t* v6) {
 }
 
 // 跳过 IPv6 扩展头链, 找到 TCP/UDP
+// L4 载荷 = IP 总长 - IP 头 (含 v6 扩展头) - L4 头; 长度字段异常时按 0 处理。
+// 记录 L4 载荷位置 (start = L4 头之后), 抓包被截断时只给出实际抓到的部分
+inline void set_l4_data(ParsedPacket& pkt, const uint8_t* p, uint32_t len, uint32_t start) {
+    if (start >= len || pkt.l4_payload == 0) return;
+    pkt.l4_data = p + start;
+    uint32_t avail = len - start;
+    pkt.l4_caplen = avail < pkt.l4_payload ? avail : pkt.l4_payload;
+}
+
+inline uint16_t l4_payload_len(uint32_t ip_len, uint32_t l3_hdr, uint32_t l4_hdr) {
+    uint32_t hdr = l3_hdr + l4_hdr;
+    return ip_len > hdr ? static_cast<uint16_t>(ip_len - hdr) : 0;
+}
+
 inline bool skip_v6_ext(const uint8_t* pkt, uint32_t caplen,
                         uint32_t off, uint8_t nh,
                         uint8_t& out_proto, uint32_t& out_l4off) {
@@ -108,11 +122,16 @@ ParsedPacket PacketParser::parse(const RawPacket& raw) {
             const uint8_t* l4 = p + l4off;
             pkt.src_port = rd_u16(l4); pkt.dst_port = rd_u16(l4 + 2);
             pkt.tcp_flags = l4[13]; pkt.tcp_window = rd_u16(l4 + 14);
+            pkt.l4_payload = l4_payload_len(pkt.ip_len, l4off - off, (l4[12] >> 4) * 4u);
+            pkt.tcp_seq = (static_cast<uint32_t>(rd_u16(l4 + 4)) << 16) | rd_u16(l4 + 6);
+            set_l4_data(pkt, p, len, l4off + (l4[12] >> 4) * 4u);
             pkt.valid = true; parsed_ok++;
         } else if (proto == 17) {
             if (!is_first_frag || l4off + 8 > len) { skipped_truncated++; return pkt; }
             const uint8_t* l4 = p + l4off;
             pkt.src_port = rd_u16(l4); pkt.dst_port = rd_u16(l4 + 2);
+            pkt.l4_payload = l4_payload_len(pkt.ip_len, l4off - off, 8u);
+            set_l4_data(pkt, p, len, l4off + 8u);
             pkt.valid = true; parsed_ok++;
         } else {
             skipped_non_tcpudp++;
@@ -144,11 +163,16 @@ ParsedPacket PacketParser::parse(const RawPacket& raw) {
             const uint8_t* l4 = p + l4off;
             pkt.src_port = rd_u16(l4); pkt.dst_port = rd_u16(l4 + 2);
             pkt.tcp_flags = l4[13]; pkt.tcp_window = rd_u16(l4 + 14);
+            pkt.l4_payload = l4_payload_len(pkt.ip_len, l4off - off, (l4[12] >> 4) * 4u);
+            pkt.tcp_seq = (static_cast<uint32_t>(rd_u16(l4 + 4)) << 16) | rd_u16(l4 + 6);
+            set_l4_data(pkt, p, len, l4off + (l4[12] >> 4) * 4u);
             pkt.valid = true; parsed_ok++;
         } else if (proto == 17) {
             if (l4off + 8 > len) { skipped_truncated++; return pkt; }
             const uint8_t* l4 = p + l4off;
             pkt.src_port = rd_u16(l4); pkt.dst_port = rd_u16(l4 + 2);
+            pkt.l4_payload = l4_payload_len(pkt.ip_len, l4off - off, 8u);
+            set_l4_data(pkt, p, len, l4off + 8u);
             pkt.valid = true; parsed_ok++;
         } else {
             skipped_non_tcpudp++;

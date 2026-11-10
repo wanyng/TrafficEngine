@@ -1,0 +1,163 @@
+{
+  "files": 1356,
+  "snaplen": 1600,
+  "flows_engine": 90241,
+  "flows_ref": 90241,
+  "dimensions": [
+    {
+      "name": "切流 (每个 pcap 流集合一致)",
+      "consistent": 1356,
+      "total": 1356,
+      "rate": 1.0
+    },
+    {
+      "name": "载荷字节 payload_bytes",
+      "consistent": 47439,
+      "total": 47439,
+      "rate": 1.0
+    },
+    {
+      "name": "76 维流统计特征 (相对误差 <= 0.001)",
+      "consistent": 3605348,
+      "total": 3605364,
+      "rate": 0.999996
+    },
+    {
+      "name": "TLS 是否为 TLS ClientHello",
+      "consistent": 23682,
+      "total": 23682,
+      "rate": 1.0
+    },
+    {
+      "name": "TLS SNI 类型",
+      "consistent": 12054,
+      "total": 12054,
+      "rate": 1.0
+    },
+    {
+      "name": "TLS ALPN 个数",
+      "consistent": 12054,
+      "total": 12054,
+      "rate": 1.0
+    },
+    {
+      "name": "TLS 是否提供 TLS1.3",
+      "consistent": 12054,
+      "total": 12054,
+      "rate": 1.0
+    },
+    {
+      "name": "TLS 密码套件数",
+      "consistent": 12054,
+      "total": 12054,
+      "rate": 1.0
+    },
+    {
+      "name": "TLS 扩展数",
+      "consistent": 12054,
+      "total": 12054,
+      "rate": 1.0
+    },
+    {
+      "name": "TLS JA3 指纹",
+      "consistent": 12054,
+      "total": 12054,
+      "rate": 1.0
+    },
+    {
+      "name": "TLS 是否为 TLS ServerHello",
+      "consistent": 23667,
+      "total": 23682,
+      "rate": 0.999367
+    },
+    {
+      "name": "TLS 协商 TLS 版本",
+      "consistent": 12661,
+      "total": 12663,
+      "rate": 0.999842
+    }
+  ],
+  "overall_elements": {
+    "consistent": 3785121,
+    "total": 3785154,
+    "rate": 0.999991
+  },
+  "per_feature_rate": {
+    "flow_duration": 1.0,
+    "total_fwd_packets": 1.0,
+    "total_bwd_packets": 1.0,
+    "total_length_fwd_packets": 1.0,
+    "total_length_bwd_packets": 1.0,
+    "fwd_packet_length_max": 1.0,
+    "fwd_packet_length_min": 1.0,
+    "fwd_packet_length_mean": 1.0,
+    "fwd_packet_length_std": 1.0,
+    "bwd_packet_length_max": 1.0,
+    "bwd_packet_length_min": 1.0,
+    "bwd_packet_length_mean": 1.0,
+    "bwd_packet_length_std": 1.0,
+    "flow_bytes_per_sec": 1.0,
+    "flow_packets_per_sec": 1.0,
+    "flow_iat_mean": 1.0,
+    "flow_iat_std": 0.999916,
+    "flow_iat_max": 1.0,
+    "flow_iat_min": 1.0,
+    "fwd_iat_total": 1.0,
+    "fwd_iat_mean": 1.0,
+    "fwd_iat_std": 0.999937,
+    "fwd_iat_max": 1.0,
+    "fwd_iat_min": 1.0,
+    "bwd_iat_total": 1.0,
+    "bwd_iat_mean": 1.0,
+    "bwd_iat_std": 0.99981,
+    "bwd_iat_max": 1.0,
+    "bwd_iat_min": 1.0,
+    "fwd_psh_flags": 1.0,
+    "bwd_psh_flags": 1.0,
+    "fwd_urg_flags": 1.0,
+    "bwd_urg_flags": 1.0,
+    "fwd_header_length": 1.0,
+    "bwd_header_length": 1.0,
+    "fwd_packets_per_sec": 1.0,
+    "bwd_packets_per_sec": 1.0,
+    "min_packet_length": 1.0,
+    "max_packet_length": 1.0,
+    "packet_length_mean": 1.0,
+    "packet_length_std": 1.0,
+    "packet_length_variance": 1.0,
+    "fin_flag_count": 1.0,
+    "syn_flag_count": 1.0,
+    "rst_flag_count": 1.0,
+    "psh_flag_count": 1.0,
+    "ack_flag_count": 1.0,
+    "urg_flag_count": 1.0,
+    "cwe_flag_count": 1.0,
+    "ece_flag_count": 1.0,
+    "down_up_ratio": 1.0,
+    "average_packet_size": 1.0,
+    "avg_fwd_segment_size": 1.0,
+    "avg_bwd_segment_size": 1.0,
+    "fwd_avg_bytes_per_bulk": 1.0,
+    "fwd_avg_packets_per_bulk": 1.0,
+    "fwd_avg_bulk_rate": 1.0,
+    "bwd_avg_bytes_per_bulk": 1.0,
+    "bwd_avg_packets_per_bulk": 1.0,
+    "bwd_avg_bulk_rate": 1.0,
+    "subflow_fwd_packets": 1.0,
+    "subflow_fwd_bytes": 1.0,
+    "subflow_bwd_packets": 1.0,
+    "subflow_bwd_bytes": 1.0,
+    "init_win_bytes_fwd": 1.0,
+    "init_win_bytes_bwd": 1.0,
+    "act_data_pkt_fwd": 1.0,
+    "min_seg_size_forward": 1.0,
+    "active_mean": 1.0,
+    "active_std": 1.0,
+    "active_max": 1.0,
+    "active_min": 1.0,
+    "idle_mean": 1.0,
+    "idle_std": 1.0,
+    "idle_max": 1.0,
+    "idle_min": 1.0
+  }
+}

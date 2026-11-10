@@ -1,0 +1,17 @@
+[eval] 回放 221 个 pcap, 并行 8 个引擎进程
+[eval] 100/221 文件完成
+[eval] 200/221 文件完成
+[eval] 221/221 文件完成
+[eval] 层A acc=0.9666 macroF1=0.9512 | 层B acc=0.9683 macroF1=0.9372 | 参与评估 11184 条, 无载荷 0 条
+[eval] 测试集配对 11184/11184
+[eval] 拒识率 0.0256 已接受部分准确率 0.9919
+[eval] 误报率 0.0 (normal 判 unknown 0.1531) 漏报率 0.0
+[eval] 报告 -> outputs/reports/engine_eval/report.md
+[eval] 回放 48 个 pcap, 并行 8 个引擎进程
+[eval] 48/48 文件完成
+[eval] 层A acc=0.9494 macroF1=None | 层B acc=0.9494 macroF1=None | 参与评估 8321 条, 无载荷 2465 条
+[eval] 拒识率 0.9494 已接受部分准确率 0.0
+[eval] 未知流量 freenet: 1128 条, 判 unknown 99.7%, normal 0.0%, 其他已知类 0.3%
+[eval] 未知流量 i2p: 1489 条, 判 unknown 99.2%, normal 0.0%, 其他已知类 0.8%
+[eval] 未知流量 zeronet: 5704 条, 判 unknown 92.9%, normal 0.1%, 其他已知类 7.0%
+[eval] 报告 -> outputs/reports/engine_eval_unknown/report.md

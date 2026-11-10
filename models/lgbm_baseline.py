@@ -35,7 +35,7 @@ class LGBMBaseline:
         self.models = {}
 
         # 每层类数固定取自 schema, 不从数据推导 (否则输出维度随数据漂移,
-        # 破坏 C++ 后端 18 维契约, 且无法预测训练集中缺席的类)。
+        # 破坏与 C++ 后端/schema 的类数契约, 且无法预测训练集中缺席的类)。
         # 优先级: config["num_classes"] > config["lgbm"]["num_classes"] > schema 文件。
         self.num_classes = self._resolve_num_classes(config, lgbm_cfg)
 

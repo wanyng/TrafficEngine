@@ -1,3 +1,1 @@
-from .metrics import MultiTaskEvaluator
-
-__all__ = ["MultiTaskEvaluator"]
+"""评估指标: metrics.MultiTaskEvaluator。"""

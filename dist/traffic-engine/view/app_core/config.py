@@ -54,6 +54,8 @@ FEATURE_CONTRACT_PATH = _resolve_path("FEATURE_CONTRACT_PATH", ROOT / "feature_c
 SEMANTIC_MAPPING_PATH = _resolve_path("SEMANTIC_MAPPING_PATH", ROOT / "flowstats_semantic_mappings.yaml")
 LAYER_A_MODEL_PATH = _resolve_path("LAYER_A_MODEL_PATH", ROOT / "outputs" / "model" / "lgbm" / "lgbm_layer_a.txt")
 LAYER_B_MODEL_PATH = _resolve_path("LAYER_B_MODEL_PATH", ROOT / "outputs" / "model" / "lgbm" / "lgbm_layer_b.txt")
+# 仓库与部署包 (/opt/traffic-engine) 中 view/ 都与 configs/ 同级
+LABEL_SCHEMA_PATH = _resolve_path("LABEL_SCHEMA_PATH", ROOT.parent / "configs" / "label_schema.yaml")
 DEFAULT_EXPLAIN_JSONL_PATTERNS = (ROOT / "real_data" / "explain.jsonl",)
 
 
@@ -120,31 +122,24 @@ SEMANTIC_DIMENSIONS = {
     "速率/吞吐维度": "仅用于解释包速率、字节速率、bulk 速率和吞吐强度。",
 }
 
-LAYER_A_CLASS_TO_IDX = {
-    "clash": 0,
-    "tor": 1,
-    "v2ray": 2,
-    "shadowsocks": 3,
-    "cobalt_strike": 4,
-    "behinder": 5,
-    "antsword": 6,
-    "godzilla": 7,
-    "ligolo_ng": 8,
-    "nikto": 9,
-    "sidewinder": 10,
-    "apt_c_23": 11,
-    "apt32": 12,
-    "lazarus": 13,
-    "gallium": 14,
-    "turla": 15,
-    "hard_negative": 16,
-    "normal": 17,
-}
+# schema 不可读时的兜底, 与 configs/label_schema.yaml 保持一致
+_DEFAULT_LAYER_A_CLASSES = (
+    "clash", "tor", "v2ray", "shadowsocks", "cobalt_strike", "behinder", "antsword",
+    "godzilla", "ligolo_ng", "nikto", "openvpn_udp", "netch", "openvpn_tls", "psiphon_tcp",
+    "psiphon_tls", "normal",
+)
+_DEFAULT_LAYER_B_CLASSES = ("B0_none", "C1_tunnel", "C2_control", "C3_scan", "C4_exfiltration")
 
-LAYER_B_CLASS_TO_IDX = {
-    "B0_none": 0,
-    "C1_tunnel": 1,
-    "C2_control": 2,
-    "C3_scan": 3,
-    "C4_exfiltration": 4,
-}
+
+def _load_class_to_idx(layer: str, default: tuple[str, ...]) -> dict[str, int]:
+    if yaml is not None and LABEL_SCHEMA_PATH.exists():
+        with LABEL_SCHEMA_PATH.open("r", encoding="utf-8") as handle:
+            schema = yaml.safe_load(handle) or {}
+        classes = (schema.get(layer) or {}).get("classes") or {}
+        if classes:
+            return {str(name): int(idx) for idx, name in classes.items()}
+    return {name: idx for idx, name in enumerate(default)}
+
+
+LAYER_A_CLASS_TO_IDX = _load_class_to_idx("layer_a", _DEFAULT_LAYER_A_CLASSES)
+LAYER_B_CLASS_TO_IDX = _load_class_to_idx("layer_b", _DEFAULT_LAYER_B_CLASSES)

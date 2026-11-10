@@ -14,12 +14,14 @@ tools/export_lgbm_rules.py
   2. 从根到"强正向叶子" (leaf_value 高, 代表该类强证据) 的路径 = 一组对特征的阈值条件。
      decision_type 恒为 '<=': 走左孩子 => feature <= thr; 走右孩子 => feature > thr。
   3. 同一特征多次出现的条件合并为区间 (取最紧的上下界), 降低冗余、提升可读性。
-  4. 在带标签的 flowstats 矩阵上实测每条候选规则的 precision / coverage:
-       precision = 命中且真值==该类 / 命中总数
-       coverage  = 命中且真值==该类 / 该类样本总数
-  5. 保留 precision >= --min-precision 且命中数 >= --min-support 的规则;
-     按 (precision, coverage) 排序, 每类取前 --top-k 条; 按条件签名去重。
-  6. 特征索引 -> 契约字段名; 类索引 -> schema 类名; 生成中文解释。
+  4. 选择 (--select cover, 默认; 需 --split-dir 指向训练输出目录):
+       - 合格: 训练集命中 >= --min-support、验证集命中 >= --min-val-support, 且训练集与验证集精确率的
+         Wilson 95% 置信下界都 >= --min-precision (样本少的规则自动更保守);
+       - 逐条覆盖: 每轮选能新覆盖最多"训练+验证集中该类流"的合格规则, 新增覆盖少于该类流的
+         --min-gain-frac 或达到 --max-rules 条时停止 (避免多条规则命中同一批流);
+       - confidence = 验证集精确率的 Wilson 下界; 测试集不参与选择, 只写入 --report 报告。
+     旧方法 (--select topk): 在训练+验证集上按 (precision, coverage) 排序, 每类取前 --top-k 条。
+  5. 特征索引 -> 契约字段名; 类索引 -> schema 类名; 生成中文解释。
 
 关键: 模型用原始 flowstats 训练 (树对缩放不敏感), 阈值即原始空间, 与 C++ 引擎
       输出口径一致, 无需逆标准化。
@@ -51,6 +53,7 @@ import sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from data.label_utils import load_npz_arrays  # noqa: E402
 
 import numpy as np
 import yaml
@@ -163,6 +166,51 @@ def cond_signature(conds, ndp=4):
     return tuple(sorted((f, op, round(v, ndp)) for f, op, v in conds))
 
 
+def wilson_lower(tp: int, n: int, z: float = 1.96) -> float:
+    """命中 n 条中 tp 条正确时, 精确率的 Wilson 95% 置信下界 (样本少时自动保守)。"""
+    if n == 0:
+        return 0.0
+    p = tp / n
+    denom = 1 + z * z / n
+    centre = p + z * z / (2 * n)
+    margin = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return float((centre - margin) / denom)
+
+
+def select_cover(cands, Xtr, ytr, Xva, yva, cid, args):
+    """逐条覆盖 (sequential covering) 选规则。
+
+    合格: 验证集命中 >= min_val_support, 且训练集与验证集精确率的 Wilson 下界都 >= min_precision;
+    每轮选能新覆盖最多"训练+验证集中该类流"的合格规则, 新增覆盖不足 min_gain 或达到 max_rules 时停止。
+    规则置信度 = 验证集精确率的 Wilson 下界。"""
+    scored = []
+    for conds in cands:
+        mtr, mva = rule_mask(Xtr, conds), rule_mask(Xva, conds)
+        htr, hva = int(mtr.sum()), int(mva.sum())
+        if hva < args.min_val_support or htr < args.min_support:
+            continue
+        tptr, tpva = int((ytr[mtr] == cid).sum()), int((yva[mva] == cid).sum())
+        lb_tr, lb_va = wilson_lower(tptr, htr), wilson_lower(tpva, hva)
+        if lb_tr < args.min_precision or lb_va < args.min_precision:
+            continue
+        pos = np.concatenate([mtr & (ytr == cid), mva & (yva == cid)])
+        scored.append({"conds": conds, "pos": pos, "train": (tptr, htr), "val": (tpva, hva), "conf": lb_va})
+    total = int((ytr == cid).sum() + (yva == cid).sum())
+    covered = np.zeros(len(ytr) + len(yva), dtype=bool)
+    kept = []
+    min_gain = max(args.min_support, int(np.ceil(args.min_gain_frac * total)))
+    while scored and len(kept) < args.max_rules:
+        gains = [int((s["pos"] & ~covered).sum()) for s in scored]
+        best = int(np.argmax(gains))
+        if gains[best] < min_gain:
+            break
+        s = scored.pop(best)
+        s["gain"] = gains[best]
+        covered |= s["pos"]
+        kept.append(s)
+    return kept, len(scored) + len(kept), (int(covered.sum()), total)
+
+
 def main():
     ap = argparse.ArgumentParser(description="LightGBM -> 可解释规则导出")
     ap.add_argument("--model", required=True)
@@ -170,9 +218,20 @@ def main():
     ap.add_argument("--schema", default="configs/label_schema.yaml")
     ap.add_argument("--contract", default="configs/feature_contract.yaml")
     ap.add_argument("--out", default="rules/rules.yaml")
+    ap.add_argument("--keep-no-payload", action="store_true",
+                    help="保留无载荷流 (默认剔除, 与引擎在线口径一致)")
+    ap.add_argument("--split-dir", default=None,
+                    help="train_lab_lgbm.py 的输出目录 (含 split_val.npz / split_test.npz): 按训练/验证集筛选, "
+                         "测试集只用于报告")
+    ap.add_argument("--exclude-split", default=None, help="(旧参数) 只排除此 npz 中的流, 不区分训练/验证")
+    ap.add_argument("--select", choices=["cover", "topk"], default="cover",
+                    help="cover: 逐条覆盖 + 验证集 Wilson 下界 (默认); topk: 旧方法, 每类按精确率取前 k 条")
     ap.add_argument("--min-precision", type=float, default=0.95)
-    ap.add_argument("--min-support", type=int, default=50)
-    ap.add_argument("--top-k", type=int, default=4, help="每类保留规则数")
+    ap.add_argument("--min-support", type=int, default=50, help="训练集最少命中流数")
+    ap.add_argument("--min-val-support", type=int, default=20, help="cover: 验证集最少命中流数")
+    ap.add_argument("--min-gain-frac", type=float, default=0.02, help="cover: 每条规则至少新覆盖该类流的比例")
+    ap.add_argument("--max-rules", type=int, default=6, help="cover: 每类最多规则数")
+    ap.add_argument("--top-k", type=int, default=4, help="topk: 每类保留规则数")
     ap.add_argument("--max-depth", type=int, default=4, help="路径最大条件数")
     ap.add_argument("--leaf-value-min", type=float, default=0.0,
                     help="强正向叶子阈值 (leaf_value >= 此值才视为该类证据)")
@@ -180,108 +239,142 @@ def main():
                     help="导出哪一层的规则: a=layer_a, b=layer_b")
     ap.add_argument("--append", action="store_true",
                     help="追加到已有规则文件 (用于先导出 a 再追加 b)")
+    ap.add_argument("--report", default=None, help="逐条规则的训练/验证/测试表现 (Markdown); 追加模式下续写")
+    ap.add_argument("--skip-labels", default="",
+                    help="不导出这些类别的规则 (逗号分隔类名)。run_all.sh 传 normal,B0_none: 判为正常等于放行, "
+                         "不用统计阈值规则直接放行 (这类规则常依赖采集环境特点, 如 SYN 重传), 交给模型与拒识")
     args = ap.parse_args()
 
     import lightgbm as lgb
+    from training.split import split_mask
     model = lgb.Booster(model_file=args.model)
     num_class = model.num_model_per_iteration()
 
     contract_names = load_contract_names(args.contract)
     id2name_a, id2name_b, groups = load_schema(args.schema)
 
-    d = np.load(args.npz, allow_pickle=True)
+    d = load_npz_arrays(args.npz, args.keep_no_payload)
     X = d["flowstats"].astype(np.float64)
-
     layer_key = "layer_a" if args.layer == "a" else "layer_b"
     id2name = id2name_a if args.layer == "a" else id2name_b
     y = d[layer_key]
-    present = sorted(set(y.tolist()))
-    class_total = {c: int((y == c).sum()) for c in present}
+    test = np.zeros(len(y), dtype=bool)
+    val = np.zeros(len(y), dtype=bool)
+    if args.split_dir:
+        test = split_mask(d, os.path.join(args.split_dir, "split_test.npz"))
+        val = split_mask(d, os.path.join(args.split_dir, "split_val.npz"))
+    elif args.exclude_split:
+        test = split_mask(d, args.exclude_split)
+    if args.select == "cover" and not val.any():
+        raise SystemExit("cover 选择需要 --split-dir (含 split_val.npz)")
+    train = ~(test | val)
+    print(f"[export] layer={args.layer} 训练 {int(train.sum())} / 验证 {int(val.sum())} / 测试 {int(test.sum())} (测试集只用于报告)")
+    Xtr, ytr, Xva, yva, Xte, yte = X[train], y[train], X[val], y[val], X[test], y[test]
+    Xsel, ysel = (X[~test], y[~test]) if args.select == "topk" else (None, None)
 
-    print(f"[export] layer={args.layer} 模型类数={num_class}; 标注集类别={present}")
-    print(f"[export] precision>={args.min_precision} support>={args.min_support} "
-          f"top_k={args.top_k} max_depth={args.max_depth}\n")
-
-    all_rules = []
+    skip_labels = {x.strip() for x in args.skip_labels.split(",") if x.strip()}
+    all_rules, report_rows = [], []
     rid = 0
     for cid in range(num_class):
-        if cid not in class_total or class_total[cid] == 0:
+        if not (y == cid).any():
             continue
         cname = id2name.get(cid, f"class_{cid}")
-        raw_paths = extract_paths(model, cid, num_class, args.max_depth,
-                                  args.leaf_value_min)
-        seen = set()
-        candidates = []
-        for p in raw_paths:
+        if cname in skip_labels:
+            print(f"  类 {cid:>2} {cname:<16}: 跳过 (--skip-labels)")
+            continue
+        seen, candidates = set(), []
+        for p in extract_paths(model, cid, num_class, args.max_depth, args.leaf_value_min):
             conds = merge_conditions(p)
-            if not conds:
-                continue
-            sig = cond_signature(conds)
-            if sig in seen:
-                continue
-            seen.add(sig)
-            candidates.append(conds)
+            sig = cond_signature(conds) if conds else None
+            if conds and sig not in seen:
+                seen.add(sig)
+                candidates.append(conds)
 
-        scored = []
-        for conds in candidates:
-            m = rule_mask(X, conds)
-            hit = int(m.sum())
-            if hit < args.min_support:
-                continue
-            tp = int((y[m] == cid).sum())
-            precision = tp / hit if hit else 0.0
-            coverage = tp / class_total[cid] if class_total[cid] else 0.0
-            if precision >= args.min_precision:
-                scored.append((precision, coverage, hit, conds))
+        if args.select == "cover":
+            kept, n_ok, (cov, tot) = select_cover(candidates, Xtr, ytr, Xva, yva, cid, args)
+            print(f"  类 {cid:>2} {cname:<16}: 候选 {len(candidates):>4} -> 合格 {n_ok:>4} -> 保留 {len(kept)}"
+                  f" (覆盖训练+验证集该类流 {cov}/{tot})")
+        else:
+            total = max(1, int((ysel == cid).sum()))
+            scored = []
+            for conds in candidates:
+                m = rule_mask(Xsel, conds)
+                hit = int(m.sum())
+                tp = int((ysel[m] == cid).sum())
+                if hit >= args.min_support and tp / hit >= args.min_precision:
+                    scored.append({"conds": conds, "conf": tp / hit, "cov": tp / total})
+            scored.sort(key=lambda s: (s["conf"], s["cov"]), reverse=True)
+            kept = scored[: args.top_k]
+            print(f"  类 {cid:>2} {cname:<16}: 候选 {len(candidates):>4} -> 达标 {len(scored):>3} -> 保留 {len(kept)}")
 
-        scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
-        kept = scored[: args.top_k]
-        print(f"  类 {cid:>2} {cname:<14}: 候选 {len(candidates):>4} -> "
-              f"达标 {len(scored):>3} -> 保留 {len(kept)}")
-
-        for precision, coverage, hit, conds in kept:
+        for s in kept:
             rid += 1
-            cond_list = []
-            human = []
-            for fidx, op, val in conds:
+            conds = s["conds"]
+            cond_list, human = [], []
+            for fidx, op, val_ in conds:
                 fname = contract_names[fidx] if fidx < len(contract_names) else f"f{fidx}"
-                cond_list.append({"feature": fname, "op": op, "value": round(float(val), 4)})
-                human.append(f"{fname}{op}{round(float(val),2)}")
-            expl = (f"{cname}: 满足 {' 且 '.join(human)}; "
-                    f"实测精确率{precision:.1%} 覆盖率{coverage:.1%} (命中{hit}流, 由LightGBM导出)")
+                cond_list.append({"feature": fname, "op": op, "value": round(float(val_), 4)})
+                human.append(f"{fname}{op}{round(float(val_), 2)}")
+            mte = rule_mask(Xte, conds) if len(Xte) else np.zeros(0, dtype=bool)
+            te = (int((yte[mte] == cid).sum()), int(mte.sum()))
+            if args.select == "cover":
+                (tptr, htr), (tpva, hva) = s["train"], s["val"]
+                expl = (f"{cname}: 满足 {' 且 '.join(human)}; 训练集精确率{tptr / htr:.1%} (命中{htr}流), "
+                        f"验证集精确率{tpva / hva:.1%} (命中{hva}流, 95%下界{s['conf']:.1%}; 由LightGBM导出)")
+                report_rows.append((f"lgbm_{cname}_{rid:04d}", args.layer, cname, " 且 ".join(human),
+                                    f"{tptr / htr:.3f} ({htr})", f"{tpva / hva:.3f} ({hva})", f"{s['conf']:.3f}",
+                                    f"{te[0] / te[1]:.3f} ({te[1]})" if te[1] else "- (0)", s["gain"]))
+            else:
+                expl = (f"{cname}: 满足 {' 且 '.join(human)}; 实测精确率{s['conf']:.1%} 覆盖率{s['cov']:.1%} "
+                        f"(由LightGBM导出)")
             all_rules.append({
                 "id": f"lgbm_{cname}_{rid:04d}",
                 "layer": args.layer,
                 "label": cname,
-                "confidence": round(float(precision), 4),
+                "confidence": round(float(s["conf"]), 4),
                 "explanation_zh": expl,
                 "conditions": cond_list,
             })
 
-    # 追加模式: 读取已有规则并合并
     existing_rules = []
     if args.append and os.path.exists(args.out):
         with open(args.out, "r", encoding="utf-8") as fh:
             existing_doc = yaml.safe_load(fh)
         if existing_doc and "rules" in existing_doc:
             existing_rules = existing_doc["rules"]
-
     out_doc = {
-        "version": "v1-lgbm",
+        "version": "v2-lgbm-cover" if args.select == "cover" else "v1-lgbm",
         "_meta": {
             "generated_by": "tools/export_lgbm_rules.py",
             "model": os.path.basename(args.model),
             "layer": args.layer,
+            "select": args.select,
             "min_precision": args.min_precision,
             "min_support": args.min_support,
             "note": ("规则由 LightGBM 决策路径导出, 阈值为原始 flowstats 空间 (与引擎一致)。"
-                     "未覆盖的类别表示当前标注数据中无样本, 待补充后重跑本工具。"),
+                     "cover: 在训练集上生成候选、验证集上检验精确率 (Wilson 95% 下界), 逐条覆盖去冗余; "
+                     "confidence 为验证集精确率下界。测试集不参与选择。"),
         },
         "rules": existing_rules + all_rules,
     }
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
         yaml.safe_dump(out_doc, fh, allow_unicode=True, sort_keys=False, width=10**9)
+    if args.report and report_rows:
+        new = not (args.append and os.path.exists(args.report))
+        os.makedirs(os.path.dirname(os.path.abspath(args.report)), exist_ok=True)
+        with open(args.report, "w" if new else "a", encoding="utf-8") as fh:
+            if new:
+                fh.write("# 模型导出规则的训练/验证/测试表现\n\n"
+                         "选择方法: 逐条覆盖。候选为 LightGBM 各树中通向正向叶子、至多 "
+                         f"{args.max_depth} 个条件的路径; 训练集与验证集精确率的 Wilson 95% 下界都不低于 "
+                         f"{args.min_precision:.0%}、验证集命中不少于 {args.min_val_support} 条才合格; 每轮选新增覆盖最多的规则, "
+                         f"新增覆盖少于该类流的 {args.min_gain_frac:.0%} 或达到每类 {args.max_rules} 条时停止。"
+                         "测试集只用于本表, 不参与选择。\n\n"
+                         "| 规则 | 层 | 类别 | 条件 | 训练集精确率 (命中) | 验证集精确率 (命中) | 置信度 (验证集下界) | "
+                         "测试集精确率 (命中) | 新增覆盖 |\n|---|---|---|---|---:|---:|---:|---:|---:|\n")
+            for r in report_rows:
+                fh.write("| " + " | ".join(str(x) for x in r) + " |\n")
     print(f"\n[export] 共导出 {len(all_rules)} 条 layer_{args.layer} 规则"
           f" (文件总计 {len(existing_rules) + len(all_rules)} 条) -> {args.out}")
 

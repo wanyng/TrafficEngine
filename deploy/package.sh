@@ -160,21 +160,31 @@ cp "$LGBM_SO"                                  "$OUT/lib/"
 
 # 打包用的二进制 rpath 是 $ORIGIN/../lib, 只在部署包内可用; 立即重建开发机
 # 正常二进制 (rpath 指回 venv), 否则原地 engine/build/traffic-engine 会因找不到
-# .so 而无法运行 (rc=127)。
-bash "$HERE/engine/build.sh" >/dev/null
+# .so 而无法运行 (rc=127)。编译选项与打包时相同: 缺 libpcap 时离线回放会因
+# capture.offline_bpf 拒绝启动。
+PCAP_PREFIX="$PCAP_PREFIX" PCAP_INCLUDE_DIR="$PCAP_INCLUDE_DIR" PCAP_LIBRARY="$PCAP_LIBRARY" \
+  PCAP_EXPECTED_SONAME="$PCAP_EXPECTED_FOR_BUILD" LGBM_SO="$LGBM_SO" \
+  bash "$HERE/engine/build.sh" $PCAP_FLAG $AFPACKET_FLAG >/dev/null 2>&1
 
 cp "$HERE/configs/engine_config.yaml"          "$OUT/configs/"
 cp "$HERE/configs/label_schema.yaml"           "$OUT/configs/"
 cp "$HERE/configs/feature_contract.yaml"       "$OUT/configs/"
 [[ -f "$HERE/configs/hash_salt" ]] && cp "$HERE/configs/hash_salt" "$OUT/configs/" || true
 cp "$HERE/rules/rules.yaml"                    "$OUT/rules/"
+cp "$HERE/rules/expert_rules.yaml"             "$OUT/rules/"
 cp "$HERE/outputs/models/lgbm/lgbm_layer_a.txt" "$OUT/models/lgbm/"
 cp "$HERE/outputs/models/lgbm/lgbm_layer_b.txt" "$OUT/models/lgbm/"
+cp "$HERE/outputs/models/lgbm/ood_knn.bin" "$OUT/models/lgbm/"
 cp "$HERE/deploy/traffic-engine.service"       "$OUT/"
 cp "$HERE/deploy/logrotate_traffic_engine.conf" "$OUT/"
 cp "$HERE/deploy/install_runtime.sh"           "$OUT/"
 cp "$HERE/deploy/uninstall.sh"                 "$OUT/"
-chmod +x "$OUT/install_runtime.sh" "$OUT/uninstall.sh"
+cp "$HERE/tools/check_jsonl.py"                "$OUT/"
+chmod +x "$OUT/install_runtime.sh" "$OUT/uninstall.sh" "$OUT/check_jsonl.py"
+mkdir -p "$OUT/docs"
+for f in 部署说明 日志字段说明; do  # 优先交付的 Word 版, 否则用 Markdown 版
+  if [[ -f "$HERE/docs/$f.docx" ]]; then cp "$HERE/docs/$f.docx" "$OUT/docs/"; else cp "$HERE/docs/$f.md" "$OUT/docs/"; fi
+done
 
 # 3. 写一份部署内配置 (路径改为部署约定的相对/绝对路径)
 #    引擎以 WorkingDirectory=/opt/traffic-engine 运行, 故配置内用相对路径即可。
@@ -247,5 +257,17 @@ if [[ -f "$HERE/tests/collect_nic_rx_diagnostics.sh" ]]; then
   cp "$HERE/tests/collect_nic_rx_diagnostics.sh" "$OUT/nic_rx_diagnostics.sh"
   chmod +x "$OUT/nic_rx_diagnostics.sh"
 fi
+
+# 7. 版本信息: 安装脚本会打印新包与已装版本, 便于确认目标机装的是哪个包
+short_sha() { sha256sum "$1" | cut -c1-16; }
+{
+  echo "version: ${PKG_VERSION:-$(date +%Y.%m)}  built: $(date '+%Y-%m-%d %H:%M')"
+  echo "layer_a: $(awk '/^layer_a:/{a=1} /^layer_b:/{a=0} a && /num_classes:/{print $2; exit}' "$OUT/configs/label_schema.yaml") 类" \
+       " rules: $(grep -c '^ *- *id:' "$OUT/rules/rules.yaml" || true) 条" \
+       " expert_rules: $(grep -c '^ *- *id:' "$OUT/rules/expert_rules.yaml" || true) 条"
+  echo "sha256: engine=$(short_sha "$OUT/bin/traffic-engine") model_a=$(short_sha "$OUT/models/lgbm/lgbm_layer_a.txt")" \
+       "ood=$(short_sha "$OUT/models/lgbm/ood_knn.bin")"
+} > "$OUT/VERSION"
+cat "$OUT/VERSION"
 
 echo "[pkg] 完成。包大小: $(du -sh "$OUT" | cut -f1)"

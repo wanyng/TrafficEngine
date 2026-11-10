@@ -42,9 +42,18 @@ void FlowState::update(const ParsedPacket& p) {
     bool is_fwd = (std::memcmp(p.src_ip, init_ip, 16)==0 && p.src_port == init_port);
     DirStats& d = is_fwd ? fwd : bwd;
 
+    probe.on_packet(is_fwd, p.protocol, p.tcp_flags, p.tcp_seq, p.l4_data, p.l4_caplen, p.l4_payload,
+                    pkt_count == 0);
+    if (p.has_bh && !bh_set) {
+        bh_set = true;
+        for (int i = 0; i < 4; ++i) bh[i] = p.bh[i];
+    }
+
     // 字节/包长统计用 L2 帧长, 对齐 nfstream(实测含以太网头)。
     uint32_t L = p.l2_len ? p.l2_len : p.ip_len;
     d.packets++; d.bytes += L; d.add_len(L); d.add_iat(ts);
+    // 应用数据字节: TCP 中 <=1 字节的段 (keepalive/零窗口探测) 不计, 与 data/pcap_loader.py 一致
+    if (!(p.protocol == 6 && p.l4_payload <= 1)) payload_bytes += p.l4_payload;
 
     // 双向包长
     bi_sum_len += L; bi_sum_len_sq += static_cast<double>(L)*L;
@@ -99,6 +108,7 @@ FlowFeatures FlowState::extract(int stage) const {
     fv.last_ts_ns = static_cast<uint64_t>(last_ts * NS);
     fv.total_packets = pkt_count;
     fv.total_bytes = fwd.bytes + bwd.bytes;
+    fv.payload_bytes = payload_bytes;
 
     // ---- PSTATS 展平 30*3, 不足补 0 ----
     fv.pstats.assign(90, 0.0f);
@@ -175,6 +185,13 @@ FlowFeatures FlowState::extract(int stage) const {
     // 64-65 init_win = 0
     f[66] = fwd.packets;                                  // act_data_pkt_fwd 近似
     // 67-75 = 0
+
+    // ---- 扩展特征: 协议结构要素 + 跨流行为 + 元信息 ----
+    fv.ext.assign(ext::N, 0.0f);
+    probe.finalize(fv.ext, fv.ja3);
+    for (int i = 0; i < 4; ++i) fv.ext[ext::BH_PAIR_CONN_60S + i] = bh[i];
+    fv.ext[ext::META_PROTOCOL] = protocol;
+    fv.ext[ext::META_RESP_PORT] = resp_port;
     return fv;
 }
 
@@ -201,10 +218,37 @@ int FlowManager::timeout_for(const FlowState& f) const {
     return cfg_->idle_timeout_sec;
 }
 
+bool FlowManager::expired_at(const FlowState& f, double now_sec) const {
+    int active_to = cfg_ ? cfg_->active_timeout_sec : 1800;
+    bool idle_expired   = (now_sec - f.last_ts) > timeout_for(f);
+    bool active_expired = (f.first_ts >= 0) && ((now_sec - f.first_ts) > active_to);
+    return idle_expired || active_expired;
+}
+
+void FlowManager::finish(FlowState& f) {
+    f.closed = true;
+    if (f.ready_stage2()) {
+        stage2_q_.push_back(f.extract(2));
+        f.stage2_done = true;
+    }
+}
+
 void FlowManager::process(const ParsedPacket& p) {
     if (!p.valid) return;
     FlowKey key = make_key(p);
     auto it = table_.find(key);
+    if (it != table_.end()) {
+        // 对齐 nfstream: 包到达时旧流已超时 → 先结束旧流, 本包开启新流。
+        // 不能只依赖周期扫描: 扫描在处理包之后执行, 同一五元组间隔超时后的
+        // 新连接会先并入旧流 (如 nikto 复用源端口), 造成与训练侧切流不一致。
+        // 时间口径与 FlowState::update 一致 (毫秒下取整)。
+        double ts = static_cast<double>(p.ts_ns / 1000000ULL) / 1000.0;
+        if (expired_at(it->second, ts)) {
+            finish(it->second);
+            table_.erase(it);
+            it = table_.end();
+        }
+    }
     if (it == table_.end()) {
         if (cfg_ && cfg_->max_active_flows > 0) {
             uint64_t per_worker_limit = cfg_->max_active_flows / static_cast<uint64_t>(std::max(cfg_->num_workers, 1));
@@ -245,18 +289,10 @@ std::vector<FlowFeatures> FlowManager::harvest_stage2() {
 }
 
 void FlowManager::age_out(double now_sec) {
-    int active_to = cfg_ ? cfg_->active_timeout_sec : 1800;
     for (auto it = table_.begin(); it != table_.end(); ) {
         FlowState& f = it->second;
-        int idle_to = timeout_for(f);
-        bool idle_expired   = (now_sec - f.last_ts)  > idle_to;
-        bool active_expired = (f.first_ts >= 0) && ((now_sec - f.first_ts) > active_to);
-        if (idle_expired || active_expired) {
-            f.closed = true;
-            if (f.ready_stage2()) {
-                stage2_q_.push_back(f.extract(2));
-                f.stage2_done = true;
-            }
+        if (expired_at(f, now_sec)) {
+            finish(f);
             it = table_.erase(it);
         } else {
             ++it;

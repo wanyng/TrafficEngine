@@ -3,6 +3,7 @@ import torch
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 from sklearn.model_selection import train_test_split
 import logging
+from .label_utils import schema_num_classes
 
 logger = logging.getLogger(__name__)
 
@@ -233,8 +234,8 @@ def create_dataloaders(data: dict, config: dict, augmentor=None) -> dict:
 
     model_cfg = config.get("model", {})
     num_classes = {
-        "a": max(int(labels["layer_a"].max()) + 1, model_cfg.get("num_classes_a", 18)),
-        "b": max(int(labels["layer_b"].max()) + 1, model_cfg.get("num_classes_b", 5)),
+        "a": max(int(labels["layer_a"].max()) + 1, model_cfg.get("num_classes_a", schema_num_classes()[0])),
+        "b": max(int(labels["layer_b"].max()) + 1, model_cfg.get("num_classes_b", schema_num_classes()[1])),
     }
 
     # 计算类别权重算loss,sqrt(1/freq) 缩放, 再 clip 到 [1/max_ratio, max_ratio]

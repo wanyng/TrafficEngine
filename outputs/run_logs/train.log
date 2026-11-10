@@ -1,0 +1,70 @@
+LightGBM train/val/test: 52913/11232/11184
+Training LightGBM for layer_a (16 classes)...
+  layer_a: accuracy=0.9834, macro_f1=0.9747
+Training LightGBM for layer_b (5 classes)...
+  layer_b: accuracy=0.9931, macro_f1=0.9624
+Evaluating LightGBM on test set...
+Saved layer_a model to outputs/models/lgbm_integrated/lgbm/lgbm_layer_a.txt
+Saved layer_b model to outputs/models/lgbm_integrated/lgbm/lgbm_layer_b.txt
+
+Top 10 features for layer_a:
+  fwd_packet_length_max: 313786.3221
+  min_packet_length: 253734.0909
+  max_packet_length: 224067.4059
+  bwd_packet_length_min: 144579.1780
+  fwd_psh_flags: 142501.0948
+  fwd_packet_length_std: 102470.7023
+  flow_duration: 101213.3347
+  bwd_psh_flags: 83173.8077
+  psh_flag_count: 81277.1251
+  bwd_packet_length_max: 80831.2204
+
+Top 10 features for layer_b:
+  bwd_packet_length_min: 165105.1954
+  fwd_packet_length_min: 152734.9672
+  rst_flag_count: 147886.9298
+  fwd_packet_length_max: 147819.8031
+  max_packet_length: 120934.6833
+  min_packet_length: 101004.1887
+  bwd_packet_length_max: 74082.6253
+  total_length_bwd_packets: 69280.0498
+  total_length_fwd_packets: 46658.2298
+  ack_flag_count: 33931.1631
+Report saved to outputs/models/lgbm_integrated/reports/lgbm_test_report.json
+[data] 剔除无载荷流 14912/90241 条, 保留 75329 条
+[train] 样本 75329 条, layer_a 类别 [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+[train] 划分方式 group: train/val/test = 52913/11232/11184
+[train] 文件数不足、按时间切分的 (层A/层B): ['9/3']
+Training until validation scores don't improve for 50 rounds
+[100]	valid_0's multi_logloss: 0.0469373
+Early stopping, best iteration is:
+[120]	valid_0's multi_logloss: 0.045739
+Training until validation scores don't improve for 50 rounds
+[100]	valid_0's multi_logloss: 0.0182471
+Early stopping, best iteration is:
+[109]	valid_0's multi_logloss: 0.0180548
+
+============================================================
+  Multi-Task Evaluation Summary
+============================================================
+
+Layer A (Tool/Family):
+  Accuracy:        0.9876
+  Macro F1:        0.9737
+  Macro Recall:    0.9716
+  Macro Precision: 0.9761
+  Weighted F1:     0.9876
+
+Layer B (Behavior/Stage):
+  Accuracy:        0.9935
+  Macro F1:        0.9656
+  Macro Recall:    0.9658
+  Macro Precision: 0.9657
+  Weighted F1:     0.9935
+
+Path Accuracy (all layers correct): 0.9811
+============================================================
+[train] 测试集划分 (11184 条) -> outputs/models/lgbm_integrated/split_test.npz
+[train] 未知类别拒识: 阈值 2.2037 (验证集保留 97%, 验证集拒识 3.00%, 其中错判流被拒 0.3957) -> outputs/models/lgbm_integrated/lgbm/ood_knn.bin
+
+[train] 完成 -> outputs/models/lgbm_integrated/lgbm

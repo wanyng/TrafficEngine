@@ -5,7 +5,6 @@ LightGBM 基线训练流程
 import numpy as np
 import os
 import logging
-from sklearn.model_selection import train_test_split
 
 from models.lgbm_baseline import LGBMBaseline
 from evaluation.metrics import MultiTaskEvaluator
@@ -30,34 +29,16 @@ def train_lgbm_baseline(data: dict, config: dict) -> dict:
     labels = data["labels"]
     feature_names = data.get("feature_names")
 
-    # 划分数据
-    train_ratio = data_cfg.get("train_ratio", 0.7)
-    val_ratio = data_cfg.get("val_ratio", 0.15)
-
-    indices = np.arange(len(flowstats))
-    # 以层A (工具/家族, 核心任务) 做分层划分
-    stratify = labels["layer_a"]
-
-    # 对样本数过少的类别不做分层（避免split失败）
-    min_count = np.bincount(stratify).min()
-    use_stratify = stratify if min_count >= 3 else None
-
-    train_idx, temp_idx = train_test_split(
-        indices, train_size=train_ratio,
-        stratify=use_stratify, random_state=seed
-    )
-    val_relative = val_ratio / (1 - train_ratio)
-    strat_temp = stratify[temp_idx] if use_stratify is not None else None
-    # 二次划分也可能因稀有类失败，做兜底
-    try:
-        val_idx, test_idx = train_test_split(
-            temp_idx, train_size=val_relative,
-            stratify=strat_temp, random_state=seed
-        )
-    except ValueError:
-        val_idx, test_idx = train_test_split(
-            temp_idx, train_size=val_relative, random_state=seed
-        )
+    # 划分数据: 调用方可给出预先计算的划分 (training/split.py, 如按 pcap 文件划分);
+    # 否则按层A分层的流级随机划分。
+    if "split" in data:
+        train_idx, val_idx, test_idx = (np.asarray(data["split"][k]) for k in ("train", "val", "test"))
+    else:
+        from training.split import make_split
+        ratio = (data_cfg.get("train_ratio", 0.7), data_cfg.get("val_ratio", 0.15))
+        split, _ = make_split(labels["layer_a"], labels["layer_b"], None, None, method="stratified",
+                              ratios=(ratio[0], ratio[1], 1 - ratio[0] - ratio[1]), seed=seed)
+        train_idx, val_idx, test_idx = split["train"], split["val"], split["test"]
 
     X_train, X_val, X_test = flowstats[train_idx], flowstats[val_idx], flowstats[test_idx]
     labels_train = {k: v[train_idx] for k, v in labels.items()}
@@ -101,4 +82,5 @@ def train_lgbm_baseline(data: dict, config: dict) -> dict:
         "model": model,
         "metrics": metrics,
         "feature_importance": model.get_feature_importance("layer_a"),
+        "split": {"train": train_idx, "val": val_idx, "test": test_idx},
     }

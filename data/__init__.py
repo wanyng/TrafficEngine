@@ -1,11 +1,1 @@
-from .dataset import TrafficDataset, create_dataloaders
-from .augmentation import TrafficAugmentor
-from .adapters import CICIDSAdapter, SyntheticAdapter
-
-__all__ = [
-    "TrafficDataset",
-    "create_dataloaders",
-    "TrafficAugmentor",
-    "CICIDSAdapter",
-    "SyntheticAdapter",
-]
+"""数据读取与标签工具。按需导入子模块 (如 data.pcap_loader), 避免主线流程被迫依赖 torch。"""

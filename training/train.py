@@ -40,7 +40,7 @@ class Trainer:
 
         # 根据实际数据更新维度
         model_cfg["flowstats_dim"] = feature_dim
-        model_cfg["num_classes_a"] = num_classes.get("a", model_cfg.get("num_classes_a", 18))
+        model_cfg["num_classes_a"] = num_classes.get("a", model_cfg.get("num_classes_a", 16))
         model_cfg["num_classes_b"] = num_classes.get("b", model_cfg.get("num_classes_b", 5))
 
         model = MultiTaskClassifier({"model": model_cfg})

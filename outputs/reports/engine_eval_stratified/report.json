@@ -1,0 +1,599 @@
+{
+  "pcap_dir": "datasets/datasets",
+  "scope": "测试集流 (outputs/models/lgbm_integrated/split_test.npz)",
+  "files": 806,
+  "engine_flows": 108757,
+  "evaluated_flows": 13586,
+  "no_payload_flows": 0,
+  "engine_seconds": 582.5936233997345,
+  "split_expected": 13586,
+  "split_matched": 13586,
+  "layer_a": {
+    "n": 13586,
+    "accuracy": 0.9831,
+    "macro_f1": 0.9701,
+    "per_class": [
+      {
+        "class": "clash",
+        "precision": 0.9559,
+        "recall": 0.9625,
+        "f1": 0.9592,
+        "support": 720
+      },
+      {
+        "class": "tor",
+        "precision": 0.8881,
+        "recall": 0.9007,
+        "f1": 0.8944,
+        "support": 141
+      },
+      {
+        "class": "v2ray",
+        "precision": 0.9046,
+        "recall": 0.9267,
+        "f1": 0.9155,
+        "support": 696
+      },
+      {
+        "class": "shadowsocks",
+        "precision": 0.9906,
+        "recall": 0.9906,
+        "f1": 0.9906,
+        "support": 424
+      },
+      {
+        "class": "cobalt_strike",
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 563
+      },
+      {
+        "class": "behinder",
+        "precision": 1.0,
+        "recall": 0.9909,
+        "f1": 0.9954,
+        "support": 110
+      },
+      {
+        "class": "antsword",
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 151
+      },
+      {
+        "class": "godzilla",
+        "precision": 0.9833,
+        "recall": 1.0,
+        "f1": 0.9916,
+        "support": 59
+      },
+      {
+        "class": "ligolo_ng",
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 4
+      },
+      {
+        "class": "nikto",
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 7763
+      },
+      {
+        "class": "firefox",
+        "precision": 0.9706,
+        "recall": 0.9536,
+        "f1": 0.962,
+        "support": 1488
+      },
+      {
+        "class": "netch",
+        "precision": 0.8911,
+        "recall": 0.9093,
+        "f1": 0.9001,
+        "support": 441
+      },
+      {
+        "class": "openvpn_tls",
+        "precision": 0.875,
+        "recall": 1.0,
+        "f1": 0.9333,
+        "support": 14
+      },
+      {
+        "class": "psiphon_tcp",
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 14
+      },
+      {
+        "class": "psiphon_tls",
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 14
+      },
+      {
+        "class": "normal",
+        "precision": 0.9846,
+        "recall": 0.9756,
+        "f1": 0.9801,
+        "support": 984
+      }
+    ],
+    "confusion_matrix": {
+      "labels": [
+        "clash",
+        "tor",
+        "v2ray",
+        "shadowsocks",
+        "cobalt_strike",
+        "behinder",
+        "antsword",
+        "godzilla",
+        "ligolo_ng",
+        "nikto",
+        "firefox",
+        "netch",
+        "openvpn_tls",
+        "psiphon_tcp",
+        "psiphon_tls",
+        "normal"
+      ],
+      "matrix": [
+        [
+          693,
+          0,
+          15,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          11,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          127,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          9,
+          0,
+          0,
+          0,
+          0,
+          4
+        ],
+        [
+          19,
+          0,
+          645,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          3,
+          26,
+          1,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          420,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          2,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          563,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          109,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          151,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          59,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          4,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          7763,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          6,
+          14,
+          27,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1419,
+          10,
+          0,
+          0,
+          0,
+          10
+        ],
+        [
+          7,
+          0,
+          25,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          7,
+          401,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          14,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          14,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          14,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          22,
+          0,
+          0,
+          0,
+          0,
+          960
+        ]
+      ]
+    }
+  },
+  "layer_b": {
+    "n": 13586,
+    "accuracy": 0.9903,
+    "macro_f1": 0.9527,
+    "per_class": [
+      {
+        "class": "B0_none",
+        "precision": 0.9846,
+        "recall": 0.9756,
+        "f1": 0.9801,
+        "support": 984
+      },
+      {
+        "class": "C1_tunnel",
+        "precision": 0.9939,
+        "recall": 0.9962,
+        "f1": 0.9951,
+        "support": 3956
+      },
+      {
+        "class": "C2_control",
+        "precision": 0.9426,
+        "recall": 0.8644,
+        "f1": 0.9018,
+        "support": 494
+      },
+      {
+        "class": "C3_scan",
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 7763
+      },
+      {
+        "class": "C4_exfiltration",
+        "precision": 0.8442,
+        "recall": 0.9332,
+        "f1": 0.8864,
+        "support": 389
+      }
+    ],
+    "confusion_matrix": {
+      "labels": [
+        "B0_none",
+        "C1_tunnel",
+        "C2_control",
+        "C3_scan",
+        "C4_exfiltration"
+      ],
+      "matrix": [
+        [
+          960,
+          24,
+          0,
+          0,
+          0
+        ],
+        [
+          15,
+          3941,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          427,
+          0,
+          67
+        ],
+        [
+          0,
+          0,
+          0,
+          7763,
+          0
+        ],
+        [
+          0,
+          0,
+          26,
+          0,
+          363
+        ]
+      ]
+    }
+  },
+  "false_positive_rate": 0.0244,
+  "false_negative_rate": 0.0012,
+  "sources": [
+    "fast_normal",
+    "model",
+    "rule"
+  ],
+  "source_by_class": {
+    "clash": {
+      "rule": 89,
+      "model": 631
+    },
+    "tor": {
+      "rule": 56,
+      "model": 83,
+      "fast_normal": 2
+    },
+    "v2ray": {
+      "model": 695,
+      "rule": 1
+    },
+    "shadowsocks": {
+      "rule": 146,
+      "model": 278
+    },
+    "cobalt_strike": {
+      "rule": 536,
+      "model": 27
+    },
+    "behinder": {
+      "rule": 83,
+      "model": 27
+    },
+    "antsword": {
+      "rule": 24,
+      "model": 127
+    },
+    "godzilla": {
+      "model": 59
+    },
+    "ligolo_ng": {
+      "model": 4
+    },
+    "nikto": {
+      "rule": 7621,
+      "model": 142
+    },
+    "firefox": {
+      "rule": 457,
+      "model": 1031
+    },
+    "netch": {
+      "model": 441
+    },
+    "openvpn_tls": {
+      "rule": 10,
+      "model": 4
+    },
+    "psiphon_tcp": {
+      "rule": 11,
+      "model": 3
+    },
+    "psiphon_tls": {
+      "rule": 14
+    },
+    "normal": {
+      "rule": 545,
+      "fast_normal": 37,
+      "model": 402
+    }
+  }
+}

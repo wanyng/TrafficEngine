@@ -185,9 +185,6 @@ public:
         }
         // 占位模型: 维度对齐但缺多数类数据, 结论仅供 shadow 比对, 不作告警依据。
         r.is_placeholder = is_placeholder_;
-        // 低置信视作 OOD 提示 (能量阈值属旧 CNN, 不适用于树概率)。
-        r.is_ood = (ca < 0.50f);
-        r.energy_ood = 0.0f;
         return r;
     }
 
@@ -242,8 +239,6 @@ public:
                 r.conf_b = confs_b[i];
             }
             r.is_placeholder = is_placeholder_;
-            r.is_ood = (confs_a[i] < 0.50f);
-            r.energy_ood = 0.0f;
         }
     }
 
@@ -291,6 +286,8 @@ public:
 
     bool available() const override { return loaded_; }
     const char* name() const override { return "lightgbm"; }
+    int num_classes_a() const override { return loaded_ ? booster_a_.num_class() : -1; }
+    int num_classes_b() const override { return has_b_ ? booster_b_.num_class() : -1; }
 
     ModelResult infer_with_shap(const FlowFeatures& fv) override {
         ModelResult r = infer(fv);

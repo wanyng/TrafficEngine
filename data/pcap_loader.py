@@ -179,6 +179,32 @@ def _pstats_to_behavior(pstats: np.ndarray,
     return np.nan_to_num(behavior, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
 
 
+# ---------- 应用数据字节 ----------
+
+def _make_payload_plugin():
+    """nfstream 插件: 累加双向应用数据字节到 flow.udps.payload_bytes。
+
+    口径与 C++ 引擎 (FlowState::update) 一致: L4 载荷 = IP 总长 - IP 头 - L4 头;
+    TCP 中载荷 <= 1 字节的段 (keepalive / 零窗口探测, RFC 1122 规定为无意义填充)
+    不计入。payload_bytes == 0 的流不携带任何应用数据, 不参与工具/行为分类。
+    """
+    from nfstream import NFPlugin
+
+    class PayloadBytes(NFPlugin):
+        @staticmethod
+        def _data(packet) -> int:
+            n = int(packet.payload_size or 0)
+            return 0 if (packet.protocol == 6 and n <= 1) else n
+
+        def on_init(self, packet, flow):
+            flow.udps.payload_bytes = self._data(packet)
+
+        def on_update(self, packet, flow):
+            flow.udps.payload_bytes += self._data(packet)
+
+    return PayloadBytes()
+
+
 # ---------- 文件名 -> 标签 推断 ----------
 
 def _infer_label_from_filename(filename: str, schema: dict) -> tuple[int, int]:
@@ -187,36 +213,15 @@ def _infer_label_from_filename(filename: str, schema: dict) -> tuple[int, int]:
     未命中 -> (normal_idx, 0)
     """
     norm_path = filename.replace(os.sep, "/").lower()
-    name_lc = os.path.basename(filename).lower()
     tokens = [t for t in re.split(r"[/_.\-\s]+", norm_path) if t]
     classes = schema["layer_a"]["classes"]
     normal_idx = next((int(i) for i, c in classes.items() if c == "normal"),
                       int(schema["layer_a"]["num_classes"]) - 1)
 
-    aliases = {
-        "apt-c-23": "apt_c_23",
-        "apt_c_23": "apt_c_23",
-        "aptc23": "apt_c_23",
-        "apt32": "apt32",
-        "oceanlotus": "apt32",
-        "hai_lian_hua": "apt32",
-        "sidewinder": "sidewinder",
-        "rattlesnake": "sidewinder",
-        "xiang_wei_she": "sidewinder",
-        "lazarus": "lazarus",
-        "gallium": "gallium",
-        "turla": "turla",
-    }
-
-    by_name = {c.lower(): int(i) for i, c in classes.items()}
-    for alias, canonical in aliases.items():
-        if alias in norm_path and canonical in by_name:
-            return by_name[canonical], 1
-
     # 优先长名称匹配 (cobalt_strike 在 clash 之前)
     ordered = sorted(classes.items(), key=lambda kv: -len(kv[1]))
     for idx, cname in ordered:
-        if cname == "normal" or cname == "hard_negative":
+        if cname == "normal":
             continue
         cname_lc = cname.lower()
         cname_compact = cname.replace("_", "").lower()
@@ -231,17 +236,42 @@ def _infer_label_from_filename(filename: str, schema: dict) -> tuple[int, int]:
             elif idx in vpn_indices:
                 layer_b = 1    # VPN/代理默认 C1_tunnel
             else:
-                layer_b = 0    # normal/hard_negative 默认 B0_none
+                layer_b = 0    # normal 默认 B0_none
             return idx, layer_b
 
-    if "hard_negative" in name_lc or "hardneg" in name_lc:
-        hn_idx = None
-        for idx, cname in classes.items():
-            if cname == "hard_negative":
-                hn_idx = int(idx)
-        if hn_idx is not None:
-            return hn_idx, 0
     return normal_idx, 0
+
+
+# 目录名 -> 规范类名 的别名 (目录名与 schema 类名不一致者)
+DIR_ALIASES = {"cs_beacon": "cobalt_strike", "ligolo": "ligolo_ng"}
+# 子目录行为名 -> layer_b id
+BEHAVIOR_DIR_TO_B = {"tunnel": 1, "c2": 2, "scan": 3, "exfil": 4}
+
+
+def label_pcap_file(pcap_path: str, root: str, schema: dict) -> tuple[int, int]:
+    """按目录约定给 pcap 文件定标签: <root>/<layer_a 类名>/[<行为>/]*.pcap。
+
+    顶层目录 -> layer_a (支持 DIR_ALIASES); 第二级目录为 tunnel|c2|scan|exfil 时 -> layer_b,
+    否则按分组取默认 (攻击类 C2_control, VPN/代理 C1_tunnel, normal B0_none)。
+    顶层目录不在 schema 中时退回文件名子串匹配。layer_b 的层次约束由调用方统一施加。
+    """
+    rel = os.path.relpath(pcap_path, root)
+    parts = rel.split(os.sep) if rel and rel != "." else []
+    name2id = {c.lower(): int(i) for i, c in schema["layer_a"]["classes"].items()}
+    if parts:
+        top = parts[0].lower()
+        canon = DIR_ALIASES.get(top, top)
+        if canon in name2id:
+            a = name2id[canon]
+            if len(parts) >= 3 and parts[1].lower() in BEHAVIOR_DIR_TO_B:
+                return a, BEHAVIOR_DIR_TO_B[parts[1].lower()]
+            groups = schema.get("layer_a_groups", {}) or {}
+            if a in set(groups.get("attack_indices", [])):
+                return a, 2
+            if a in set(groups.get("vpn_indices", [])):
+                return a, 1
+            return a, 0
+    return _infer_label_from_filename(pcap_path, schema)
 
 
 # ---------- 核心 API ----------
@@ -269,11 +299,16 @@ def extract_pcap(
         bpf_filter=bpf_filter,
         decode_tunnels=True,
         accounting_mode=0,  # L3 字节数, 与 CIC 对齐
+        udps=_make_payload_plugin(),
+        n_meters=1,  # 按文件并行由 process_pcap_dir 负责, 单文件内不再多进程
     )
 
     rows: list[dict] = []
     for f in streamer:
         if (f.bidirectional_packets or 0) < min_packets:
+            continue
+        # 在线引擎只解析 TCP/UDP (engine/src/packet_parser.cpp), ICMP 等流线上永不判定
+        if int(f.protocol or 0) not in (6, 17):
             continue
         pstats = _nfflow_to_pstats(f, seq_len)
         rows.append({
@@ -287,8 +322,19 @@ def extract_pcap(
             "app_name": getattr(f, "application_name", "") or "",
             "sni": getattr(f, "requested_server_name", "") or "",
             "pcap_file": pcap_path,
+            "payload_bytes": int(f.udps.payload_bytes),
         })
+    # nfstream 输出顺序随调度变化; 固定为 (首包时间, 五元组), 保证数据集与划分可复现
+    rows.sort(key=lambda r: (r["timestamp_ms"], tuple(str(x) for x in r["flow_key"])))
     return rows
+
+
+def _extract_pcap_safe(pcap_path: str, seq_len: int, min_packets: int, bpf_filter: Optional[str] = None):
+    """进程池入口: 返回 (rows, error), 单个文件失败不影响整批。"""
+    try:
+        return extract_pcap(pcap_path, seq_len=seq_len, min_packets=min_packets, bpf_filter=bpf_filter), None
+    except Exception as e:  # noqa: BLE001 - 记录并跳过损坏文件
+        return None, str(e)
 
 
 def process_pcap_dir(
@@ -299,6 +345,8 @@ def process_pcap_dir(
     manifest: Optional[dict[str, tuple[int, int]]] = None,
     recursive: bool = True,
     min_packets: int = 2,
+    workers: int = 1,
+    bpf_filter: Optional[str] = None,
 ) -> dict:
     """
     批量处理 pcap 目录 -> 标准 dict
@@ -307,6 +355,9 @@ def process_pcap_dir(
     1. labeler(flow_record) -> (a, b)
     2. manifest[pcap_basename] -> (a, b)
     3. 文件名子串匹配 schema.layer_a.classes
+
+    workers > 1 时按文件并行提取; 结果仍按排序后的文件顺序合并, 输出与串行一致。
+    bpf_filter 与引擎 capture.bpf_filter 相同时, 训练数据与线上/离线回放的流量范围一致。
     """
     with open(schema_path, "r", encoding="utf-8") as fh:
         schema = yaml.safe_load(fh)
@@ -330,13 +381,20 @@ def process_pcap_dir(
     all_labels_b: list[int] = []
     all_raw: list[str] = []
 
-    for pcap_path in files:
+    if workers > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        pool = ProcessPoolExecutor(max_workers=workers)
+        extracted = pool.map(_extract_pcap_safe, files, [seq_len] * len(files),
+                             [min_packets] * len(files), [bpf_filter] * len(files))
+    else:
+        pool = None
+        extracted = (_extract_pcap_safe(f, seq_len, min_packets, bpf_filter) for f in files)
+
+    for pcap_path, (rows, err) in zip(files, extracted):
         base = os.path.basename(pcap_path)
         logger.info(f"Processing {base} ...")
-        try:
-            rows = extract_pcap(pcap_path, seq_len=seq_len, min_packets=min_packets)
-        except Exception as e:
-            logger.warning(f"Skip {base}: {e}")
+        if err is not None:
+            logger.warning(f"Skip {base}: {err}")
             continue
 
         if not rows:
@@ -360,6 +418,9 @@ def process_pcap_dir(
             all_raw.append(schema["layer_a"]["classes"].get(int(a), str(a)))
 
         logger.info(f"  +{len(rows)} flows (label_a={file_a})")
+
+    if pool is not None:
+        pool.shutdown()
 
     if not all_rows:
         raise RuntimeError("No flows extracted from any pcap")
@@ -391,6 +452,7 @@ def process_pcap_dir(
         "pcap_files": np.array([r["pcap_file"] for r in all_rows]),
         "timestamps": timestamps,
         "raw_labels": np.array(all_raw),
+        "payload_bytes": np.array([r["payload_bytes"] for r in all_rows], dtype=np.int64),
     }
 
 
@@ -415,6 +477,7 @@ def save_dataset(data: dict, out_path: str):
         pcap_files=np.array(data["pcap_files"]),
         timestamps=data["timestamps"],
         raw_labels=data["raw_labels"],
+        payload_bytes=data["payload_bytes"],
     )
     logger.info(f"Saved dataset -> {out_path}")
 
@@ -431,4 +494,5 @@ def load_dataset(npz_path: str) -> dict:
         "pcap_files": z["pcap_files"] if "pcap_files" in z.files else None,
         "timestamps": z["timestamps"],
         "raw_labels": z["raw_labels"],
+        "payload_bytes": z["payload_bytes"] if "payload_bytes" in z.files else None,
     }

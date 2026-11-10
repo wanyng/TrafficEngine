@@ -17,9 +17,7 @@ struct ModelResult {
     float conf_a = 0;
     int label_b = -1;
     float conf_b = 0;
-    float energy_ood = 0;
-    bool is_ood = false;
-    // 占位标记: 当前模型未按 18 类充分训练, 结果不可作为准确率/告警依据。
+    // 占位标记: 模型未充分训练时置位, 结果不可作为准确率/告警依据。
     bool is_placeholder = true;
 
     // SHAP 解释性 (TreeSHAP via C_API_PREDICT_CONTRIB)
@@ -55,6 +53,9 @@ public:
     }
     virtual bool available() const = 0;
     virtual const char* name() const = 0;
+    // 模型输出类数, 供启动时与 label_schema 对齐校验; -1 表示未知/未加载。
+    virtual int num_classes_a() const { return -1; }
+    virtual int num_classes_b() const { return -1; }
 };
 
 // 工厂: 按 cfg.model_backend 选择。不可用时返回 Stub (available()==false)。

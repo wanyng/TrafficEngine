@@ -2,7 +2,7 @@
 //
 // 加载 configs/label_schema.yaml: 提供 layerA / layerB 的 id<->name 映射、
 // 分组 (vpn/attack/benign)、层次约束 (layerA 允许的 layerB 集合)。
-// 引擎完全由该 schema 驱动, 不硬编码类别数, 支持 18/23 等任意配置。
+// 引擎完全由该 schema 驱动, 不硬编码类别数; 启动时校验模型输出类数与 schema 一致。
 #pragma once
 
 #include <string>

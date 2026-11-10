@@ -4,7 +4,7 @@
 # 适用: traffic-engine 在线检测引擎。所有路径相对仓库根目录, 也可用绝对路径。
 # 运行: sudo ./traffic-engine --config configs/engine_config.yaml
 #
-# 当前阶段 (模型未充分训练): 默认 mode=model_shadow, 模型结果仅作影子记录。
+# 交付默认: mode=rule_then_model (专家规则 → 模型导出规则 → LightGBM), 开启未知类别拒识。
 # =============================================================================
 
 capture:
@@ -18,6 +18,9 @@ capture:
   interface: "enp4s0"               # libpcap 模式: 镜像流量网卡
   pcap_file: ""                     # file 模式: pcap 路径 (可被命令行 --pcap 覆盖)
   bpf_filter: "(ip or ip6) and (tcp or (udp and not port 53 and not port 123 and not port 5355)) and not port 80 and not port 25 and not port 137 and not port 138 and not port 139"
+  # file 回放是否也应用 bpf_filter (默认 true): 离线测试与线上看到的流量范围一致,
+  # 如 DNS/NTP 在回放中同样不进入检测。需引擎编译时带 libpcap (engine/build.sh --libpcap)。
+  offline_bpf: true
   snaplen: 1600
   promisc: true
   timeout_ms: 1000
@@ -27,6 +30,9 @@ flow:
   idle_timeout_sec: 120             # 空闲超时关流 (nfstream idle_timeout)
   active_timeout_sec: 1800          # 流总时长上限 (nfstream active_timeout)
   min_packets: 2                    # 双向包数 < 此值的流丢弃 (nfstream min_packets)
+  # 无载荷流 (只有握手/断连/keepalive, 无应用数据) 不携带工具证据: 不做规则/模型分类,
+  # 输出 decision_source_a=no_payload, label_a=unknown。训练/评估同样剔除 (data/label_utils.py)。
+  no_payload_unclassified: true
   max_active_flows: 2000000         # 流表上限, 超出触发强制老化, 防内存爆
   age_scan_interval_sec: 5          # 老化扫描间隔
 
@@ -37,6 +43,8 @@ feature:
 rule_engine:
   enabled: true
   rules_path: "rules/rules.yaml"
+  # 专家规则: 基于协议结构要素 (握手/帧头) 与跨流行为, 优先于模型导出规则; 只带 tags 的规则只作证据标记
+  expert_rules_path: "rules/expert_rules.yaml"
   high_conf_threshold: 0.85         # >= 高阈值: 直接采用规则结论
   low_conf_threshold: 0.60          # >= 低阈值 且 < 高阈值: 规则证据 + 模型兜底
 
@@ -45,14 +53,17 @@ model:
   # mode: diagnostic | rules_only | model_shadow | rule_then_model
   #   diagnostic     - 只抓包/提特征/写特征日志, 不输出强分类结论
   #   rules_only     - 只跑规则, 不调模型
-  #   model_shadow   - 调模型但仅作影子结果记录 (当前默认; 模型未充分训练)
-  #   rule_then_model- 规则优先, 模型兜底 (需靶场训练完成并验证后才启用)
+  #   model_shadow   - 调模型但仅作影子结果记录 (对比调试用)
+  #   rule_then_model- 规则优先, 模型兜底 (交付默认)
   mode: "rule_then_model"
   backend: "lightgbm"               # lightgbm | onnx (需对应编译开关)
   layer_a_path: "models/lgbm/lgbm_layer_a.txt"
   layer_b_path: "models/lgbm/lgbm_layer_b.txt"
   onnx_path: "outputs/models/model.onnx"
-  ood_threshold_path: "outputs/models/ood_threshold.json"
+  # 未知类别拒识: 规则/模型给出的工具判定, 若该流与此类训练流量的最近邻距离超过阈值,
+  # 改判 label_a=unknown (decision_source_a=ood)。文件与阈值由 tools/train_lab_lgbm.py 生成。
+  unknown_enabled: true
+  ood_path: "models/lgbm/ood_knn.bin"
   is_placeholder: false
 
 labels:
@@ -62,6 +73,7 @@ logging:
   dir: "logs"
   write_features: false             # logs/flow_features.jsonl (高速流量下默认关闭, 单行最肥)
   write_results: true               # logs/detection_result.jsonl (按500M轮转, 留20代)
+  write_evidence: true              # detection_result 附带协议结构要素 ev (不含载荷/明文 SNI)
   write_explain: true               # logs/explain.jsonl (统一: 规则证据 + SHAP 解释)
   explain_sample_rate: 200          # SHAP采样率: 1=全采样, 200=采样1/200 (降低e_drop)
   hash_salt_file: "configs/hash_salt"   # 脱敏盐文件; 不存在则用内置默认盐(并告警)

@@ -1,0 +1,102 @@
+# =============================================================================
+# 专家规则 (人工编写, 依据协议机制, 不从训练数据学习)
+#
+# 引擎在规则/模型之前先匹配本文件的层 A / 层 B 规则, 命中即采用 (decision_source=expert,
+# 不做未知类别拒识); 只带 tags、不给 label 的规则不改变结论, 只把标记写入结果 (tags 字段),
+# 作为研判证据。条件可引用 76 维流统计特征和扩展特征 (engine/include/proto_probe.h 的 ext::NAMES):
+#   ev_*   协议结构要素 (握手/帧头, 只取流的前几个载荷包, 不保存载荷)
+#   bh_*   跨流行为统计 (同一主机对的建连次数/间隔, 在 TCP SYN 上计算)
+#   meta_* 协议号、响应方端口
+# 逐条验证: python tools/validate_expert_rules.py (报告 outputs/reports/expert_rules/report.md)
+# =============================================================================
+version: expert-v1
+rules:
+# ---------------- 层 A: 工具/协议 ----------------
+- id: expert_openvpn_tcp_framing
+  layer: a
+  label: openvpn_tls
+  confidence: 0.99
+  explanation_zh: "OpenVPN over TCP: 载荷包以 2 字节长度字段开头 (等于包长-2), 其后为合法 OpenVPN 操作码"
+  ref: "OpenVPN 协议 TCP 封装 (packet length + opcode/key_id), openvpn ssl.h P_* 操作码定义"
+  conditions:
+  - {feature: meta_protocol, op: "==", value: 6}
+  - {feature: ev_payload_pkts, op: ">=", value: 4}
+  - {feature: ev_ovpn_tcp, op: ">=", value: 0.75}
+- id: expert_openvpn_udp_header
+  layer: a
+  label: openvpn_udp
+  confidence: 0.99
+  explanation_zh: "OpenVPN over UDP: 数据报首字节为合法操作码, P_DATA_V2 报文的 peer-id 保持不变, 其余字节为密文"
+  ref: "OpenVPN 协议 UDP 封装 (opcode/key_id + peer-id), P_DATA_V2 = 9"
+  conditions:
+  - {feature: meta_protocol, op: "==", value: 17}
+  - {feature: ev_payload_pkts, op: ">=", value: 8}
+  - {feature: ev_ovpn_udp, op: ">=", value: 0.9}
+  - {feature: ev_fully_encrypted, op: "==", value: 1}
+- id: expert_tor_link_handshake
+  layer: a
+  label: tor
+  confidence: 0.99
+  explanation_zh: "Tor 链路握手: ClientHello 的 SNI 为 Tor 生成的随机主机名 (www.<base32 随机串>.com/.net), 且不带 ALPN"
+  ref: "tor-spec 链路协议 TLS 握手; tor 源码 crypto_random_hostname()"
+  conditions:
+  - {feature: meta_protocol, op: "==", value: 6}
+  - {feature: ev_tls_ch, op: "==", value: 1}
+  - {feature: ev_sni_type, op: "==", value: 3}
+  - {feature: ev_alpn_n, op: "==", value: 0}
+- id: expert_tor_cell_records
+  layer: a
+  label: tor
+  confidence: 0.95
+  explanation_zh: "Tor 链路数据: TLS 记录长度集中在 514 字节 cell 加密后的 536 (TLS1.3) / 543 (TLS1.2) 字节"
+  ref: "tor-spec: 链路协议 v4+ 固定长度 cell 为 514 字节"
+  conditions:
+  - {feature: meta_protocol, op: "==", value: 6}
+  - {feature: ev_first_proto, op: in, values: [1, 2]}
+  - {feature: ev_payload_pkts, op: ">=", value: 8}
+  - {feature: ev_cell_ratio, op: ">=", value: 0.3}
+  - {feature: ev_sni_type, op: "!=", value: 1}     # 可见 ClientHello 且 SNI 为普通域名/IP 的不是 Tor 链路
+  - {feature: ev_sni_type, op: "!=", value: 2}
+# ---------------- 证据标记 (不改变结论) ----------------
+- id: expert_tag_sni_ip_literal
+  layer: a
+  tags: [sni_ip_literal]
+  explanation_zh: "TLS SNI 填的是 IP 地址: RFC 6066 不允许, 浏览器不会这样做, 常见于扫描器/攻击工具直接访问 https://IP"
+  ref: "RFC 6066 §3 (HostName 不允许为 IP 字面量)"
+  conditions:
+  - {feature: ev_tls_ch, op: "==", value: 1}
+  - {feature: ev_sni_type, op: "==", value: 2}
+- id: expert_tag_fully_encrypted
+  layer: a
+  tags: [fully_encrypted]
+  explanation_zh: "首包疑似全加密协议 (无任何明文协议特征、字节分布接近随机), 常见于 Shadowsocks/VMess/obfs4 等代理"
+  ref: "Wu et al., How the Great Firewall of China Detects and Blocks Fully Encrypted Traffic, USENIX Security 2023"
+  conditions:
+  - {feature: meta_protocol, op: "==", value: 6}
+  # Kerberos/LDAP 为二进制 ASN.1 编码, 首包同样接近随机, 按端口豁免
+  - {feature: meta_resp_port, op: "!=", value: 88}
+  - {feature: meta_resp_port, op: "!=", value: 389}
+  - {feature: meta_resp_port, op: "!=", value: 464}
+  - {feature: meta_resp_port, op: "!=", value: 3268}
+  - {feature: ev_syn_start, op: "==", value: 1}
+  - {feature: ev_fully_encrypted, op: "==", value: 1}
+- id: expert_tag_port_scan
+  layer: a
+  tags: [port_scan]
+  explanation_zh: "端口扫描: 60 秒内同一客户端向同一服务端的至少 20 个不同端口发起连接"
+  ref: "端口扫描的通用判据 (多端口快速建连)"
+  conditions:
+  - {feature: bh_dst_ports_60s, op: ">=", value: 20}
+# ---------------- 层 B: 行为阶段 ----------------
+- id: expert_rapid_requests
+  layer: b
+  label: C3_scan
+  tags: [rapid_connections]
+  confidence: 0.95
+  explanation_zh: "高频探测: 同一客户端 60 秒内向同一服务端端口建连至少 30 次, 平均间隔不超过 0.1 秒且节奏稳定"
+  ref: "Web 扫描器/爆破工具的高频短连接行为"
+  conditions:
+  - {feature: bh_pair_conn_60s, op: ">=", value: 30}
+  - {feature: bh_pair_iat_mean, op: ">=", value: 0}
+  - {feature: bh_pair_iat_mean, op: "<=", value: 0.1}
+  - {feature: bh_pair_iat_cv, op: "<=", value: 0.5}

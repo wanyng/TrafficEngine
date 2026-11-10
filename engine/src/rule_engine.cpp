@@ -2,10 +2,12 @@
 #include "rule_engine.h"
 #include "label_schema.h"
 #include "yaml_lite.h"
+#include "proto_probe.h"
 #include <fstream>
 #include <sstream>
 #include <iostream>
 #include <cmath>
+#include <algorithm>
 
 namespace {
 RuleOp parse_op(const std::string& s) {
@@ -38,9 +40,10 @@ std::string RuleCondition::to_text(double actual) const {
 }
 
 bool RuleEngine::load(const std::string& path, const FeatureContract& contract,
-                      const LabelSchema& schema, std::string& err) {
+                      const LabelSchema& schema, std::string& err, bool expert) {
     rules_a_.clear();
     rules_b_.clear();
+    rules_tag_.clear();
     loaded_ = false;
     if (!file_exists(path)) {
         err = "规则文件不存在 (规则模式将无命中): " + path;
@@ -61,6 +64,8 @@ bool RuleEngine::load(const std::string& path, const FeatureContract& contract,
         r.label       = rn["label"].as_string();
         r.confidence  = rn["confidence"].as_double(0);
         r.explanation_zh = rn["explanation_zh"].as_string();
+        r.expert      = expert;
+        for (const auto& t : rn["tags"].seq_items) r.tags.push_back(t.scalar);
 
         if (r.layer == "b") {
             r.label_id = schema.b_id(r.label);
@@ -73,6 +78,10 @@ bool RuleEngine::load(const std::string& path, const FeatureContract& contract,
             RuleCondition c;
             c.feature = cn["feature"].as_string();
             c.feature_idx = contract.idx_of(c.feature);
+            if (c.feature_idx < 0 && expert) {
+                c.feature_idx = ext::idx_of(c.feature);
+                c.ext = c.feature_idx >= 0;
+            }
             if (c.feature_idx < 0) { ok = false; break; }
             try { c.op = parse_op(cn["op"].as_string(">")); }
             catch (...) { ok = false; break; }
@@ -84,6 +93,12 @@ bool RuleEngine::load(const std::string& path, const FeatureContract& contract,
             r.conditions.push_back(std::move(c));
         }
         if (!ok || r.conditions.empty()) { skipped++; continue; }
+        if (r.label.empty()) {
+            if (expert && !r.tags.empty()) rules_tag_.push_back(std::move(r));
+            else skipped++;
+            continue;
+        }
+        if (r.label_id < 0) { skipped++; continue; }
 
         if (r.layer == "b")
             rules_b_.push_back(std::move(r));
@@ -96,6 +111,40 @@ bool RuleEngine::load(const std::string& path, const FeatureContract& contract,
     return true;
 }
 
+bool RuleEngine::match(const Rule& r, const FlowFeatures& fv, std::vector<std::string>* ev) {
+    for (const auto& c : r.conditions) {
+        const std::vector<float>& src = c.ext ? fv.ext : fv.flowstats;
+        if (c.feature_idx < 0 || c.feature_idx >= static_cast<int>(src.size())) return false;
+        double a = src[c.feature_idx];
+        bool pass = false;
+        switch (c.op) {
+            case RuleOp::GT: pass = a >  c.value; break;
+            case RuleOp::GE: pass = a >= c.value; break;
+            case RuleOp::LT: pass = a <  c.value; break;
+            case RuleOp::LE: pass = a <= c.value; break;
+            case RuleOp::EQ: pass = std::fabs(a - c.value) < 1e-9; break;
+            case RuleOp::NE: pass = std::fabs(a - c.value) >= 1e-9; break;
+            case RuleOp::IN:
+                for (double v : c.values) if (std::fabs(a - v) < 1e-9) { pass = true; break; }
+                break;
+        }
+        if (!pass) return false;
+        if (ev) ev->push_back(c.to_text(a));
+    }
+    return true;
+}
+
+void RuleEngine::evaluate_all(const FlowFeatures& fv, std::vector<std::string>& ids,
+                              std::vector<std::string>& tags) const {
+    for (const auto* rs : {&rules_a_, &rules_b_, &rules_tag_})
+        for (const auto& r : *rs)
+            if (match(r, fv, nullptr)) {
+                ids.push_back(r.id);
+                for (const auto& t : r.tags)
+                    if (std::find(tags.begin(), tags.end(), t) == tags.end()) tags.push_back(t);
+            }
+}
+
 RuleResult RuleEngine::evaluate_impl(const std::vector<Rule>& rules, const FlowFeatures& fv) {
     RuleResult res;
     double best_conf = -1;
@@ -103,27 +152,8 @@ RuleResult RuleEngine::evaluate_impl(const std::vector<Rule>& rules, const FlowF
     std::vector<std::string> best_evidence;
 
     for (const auto& r : rules) {
-        bool all = true;
         std::vector<std::string> ev;
-        for (const auto& c : r.conditions) {
-            if (c.feature_idx < 0 || c.feature_idx >= static_cast<int>(fv.flowstats.size())) { all = false; break; }
-            double a = fv.flowstats[c.feature_idx];
-            bool pass = false;
-            switch (c.op) {
-                case RuleOp::GT: pass = a >  c.value; break;
-                case RuleOp::GE: pass = a >= c.value; break;
-                case RuleOp::LT: pass = a <  c.value; break;
-                case RuleOp::LE: pass = a <= c.value; break;
-                case RuleOp::EQ: pass = std::fabs(a - c.value) < 1e-9; break;
-                case RuleOp::NE: pass = std::fabs(a - c.value) >= 1e-9; break;
-                case RuleOp::IN:
-                    for (double v : c.values) if (std::fabs(a - v) < 1e-9) { pass = true; break; }
-                    break;
-            }
-            if (!pass) { all = false; break; }
-            ev.push_back(c.to_text(a));
-        }
-        if (all && r.confidence > best_conf) {
+        if (match(r, fv, &ev) && r.confidence > best_conf) {
             best_conf = r.confidence;
             best = &r;
             best_evidence = std::move(ev);
@@ -135,10 +165,12 @@ RuleResult RuleEngine::evaluate_impl(const std::vector<Rule>& rules, const FlowF
         res.label = best->label;
         res.label_id = best->label_id;
         res.confidence = best->confidence;
+        res.expert = best->expert;
         res.rule_ids.push_back(best->id);
         res.evidence_zh = std::move(best_evidence);
         if (!best->explanation_zh.empty())
             res.evidence_zh.push_back(best->explanation_zh);
+        for (const auto& t : best->tags) res.evidence_zh.push_back("标记: " + t);
     }
     return res;
 }

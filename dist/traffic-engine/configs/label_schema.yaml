@@ -1,14 +1,20 @@
 # =============================================================================
 # 双层标签
-# 层A: 16 个目标类 + 1 hard_negative + 1 normal = 18 类
+# 层A: 15 个目标类 (9 类 VPN/代理 + 6 类恶意工具) + 1 normal = 16 类
 # 层B: 行为/阶段 (无行为 / 隧道 / 控制 / 扫描 / 回传 = 5 类)
+#
+# 2026-10 调整: APT 家族在沙箱中几乎采不到可用样本, 删除 6 类 APT
+#   (sidewinder/apt_c_23/apt32/lazarus/gallium/turla) 与无样本的 hard_negative,
+#   新增 5 类代理流量 (索引 10-14)。索引 0-9 与旧 schema 保持一致。
+# 2026-11 调整: 索引 10 由 firefox 改为 openvpn_udp (firefox 数据实为普通浏览器流量,
+#   与 normal 无法区分, 已移出训练集)。
 # =============================================================================
 
 # --- 层A ---
 layer_a:
   name: "tool_impl"
-  description: "通信工具/协议实现 + APT-simulated family class"
-  num_classes: 18
+  description: "通信工具/协议实现"
+  num_classes: 16
   classes:
     # ---- VPN/翻墙工具 (4类, 索引 0-3) ----
     0: "clash"
@@ -24,18 +30,14 @@ layer_a:
     # ---- 扫描/隧道工具 (2类, 索引 8-9) ----
     8: "ligolo_ng"
     9: "nikto"
-    # ---- APT-simulated family class (6类, 索引 10-15) ----
-    10: "sidewinder"             # 响尾蛇
-    11: "apt_c_23"               # 双尾蝎
-    12: "apt32"                  # 海莲花
-    13: "lazarus"                # 拉撒路
-    14: "gallium"
-    15: "turla"                  # 图拉
-    # ---- 难负样本 (1类, 索引 16) ----
-    # SSH隧道、RDP、TeamViewer、企业VPN等与攻击隧道特征相似的正常业务流量
-    16: "hard_negative"
-    # ---- 正常背景流量 (1类, 索引 17) ----
-    17: "normal"
+    # ---- 代理工具 (5类, 索引 10-14) ----
+    10: "openvpn_udp"            # OpenVPN over UDP
+    11: "netch"
+    12: "openvpn_tls"            # OpenVPN over TCP (TLS 控制通道)
+    13: "psiphon_tcp"            # Psiphon TCP 传输
+    14: "psiphon_tls"            # Psiphon TLS 传输
+    # ---- 正常背景流量 (1类, 索引 15) ----
+    15: "normal"
 
 # --- 层B ---
 layer_b:
@@ -43,7 +45,7 @@ layer_b:
   description: "通信行为或攻击阶段"
   num_classes: 5
   classes:
-    0: "B0_none"                 # normal/hard_negative 不做行为阶段判定
+    0: "B0_none"                 # normal 不做行为阶段判定
     1: "C1_tunnel"               # 隧道
     2: "C2_control"              # 心跳、上线、命令控制
     3: "C3_scan"                 # 扫描探测
@@ -51,17 +53,22 @@ layer_b:
 
 # --- 层A 子集分组 ---
 layer_a_groups:
-  vpn_indices:    [0, 1, 2, 3]                          # VPN/翻墙
-  attack_indices: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]   # 恶意工具/APT
-  benign_indices: [16, 17]                              # hard_negative/normal
+  vpn_indices:    [0, 1, 2, 3, 10, 11, 12, 13, 14]      # VPN/翻墙/代理
+  attack_indices: [4, 5, 6, 7, 8, 9]                    # 恶意工具
+  benign_indices: [15]                                  # normal
 
 # --- 层次约束 (layerA -> 允许的 layerB 集合) ---
 hierarchy:
-  # VPN 工具 -> only C1
+  # VPN/代理 -> only C1
   0: [1]       # clash
   1: [1]       # tor
   2: [1]       # v2ray
   3: [1]       # shadowsocks
+  10: [1]      # openvpn_udp
+  11: [1]      # netch
+  12: [1]      # openvpn_tls
+  13: [1]      # psiphon_tcp
+  14: [1]      # psiphon_tls
   # 攻击工具 -> C1/C2/C3/C4
   4:  [1, 2, 3, 4]    # cobalt_strike
   5:  [1, 2, 3, 4]    # behinder
@@ -69,66 +76,5 @@ hierarchy:
   7:  [1, 2, 3, 4]    # godzilla
   8:  [1, 2, 3, 4]    # ligolo_ng
   9:  [1, 2, 3, 4]    # nikto
-  10: [1, 2, 3, 4]    # sidewinder
-  11: [1, 2, 3, 4]    # apt_c_23
-  12: [1, 2, 3, 4]    # apt32
-  13: [1, 2, 3, 4]    # lazarus
-  14: [1, 2, 3, 4]    # gallium
-  15: [1, 2, 3, 4]    # turla
   # benign -> no behavior stage
-  16: [0]      # hard_negative
-  17: [0]      # normal
-
-# =============================================================================
-# 公开数据集 -> 项目标签
-#
-# 2026-06-16 注意: 18 类裁剪后, 映射到已删除类 (openvpn/emotet 等) 的条目
-#   已移除并保留注释说明。公开数据集映射本就是粗粒度相似性映射, 仅供占位/预训练。
-# =============================================================================
-
-dataset_mappings:
-
-  # ---- CIC-IDS 2017 (MachineLearningCSV 版) ----
-  # 实际标签: BENIGN / Bot / DDoS / DoS GoldenEye / DoS Hulk / DoS Slowhttptest /
-  #           DoS slowloris / FTP-Patator / Heartbleed / Infiltration / PortScan /
-  #           SSH-Patator / Web Attack - Brute Force / Web Attack - Sql Injection /
-  #           Web Attack - XSS
-  cicIDS2017:
-    layer_b_default: 2         # 默认 C2, normal 例外
-    layer_a_map:
-      "BENIGN": 17                             # normal
-      "DDoS": 17                               # 不属于工具 normal
-      "DoS GoldenEye": 17
-      "DoS Hulk": 17
-      "DoS Slowhttptest": 17
-      "DoS slowloris": 17
-      "Heartbleed": 17                         # 漏洞利用, 非工具 normal
-      "FTP-Patator": 9                         # nikto (扫描/暴破近似)
-      "SSH-Patator": 9
-      "PortScan": 9
-      "Infiltration": 4                        # cobalt_strike (渗透近似)
-      "Web Attack - Brute Force": 6            # antsword
-      "Web Attack - XSS": 7                    # godzilla
-      "Web Attack - Sql Injection": 5          # behinder
-    layer_b_overrides:
-      "BENIGN": 0                              # B0_none
-      "FTP-Patator": 3                         # C3_scan: 暴破/扫描
-      "SSH-Patator": 3
-      "PortScan": 3
-      "Infiltration": 2                        # C2_control: 渗透控制近似
-
-  # ---- ISCX Tor: Tor vs 非Tor ----
-  iscx_tor:
-    layer_b_default: 1
-    layer_a_map:
-      "NonTor": 17                           # normal
-      "Tor": 1                               # tor
-
-# =============================================================================
-# OOD (Out-of-Distribution) 检测配置
-# =============================================================================
-ood:
-  method: "energy_score"
-  description: "E(x) = -logsumexp(logits_a); E > threshold => OOD"
-  default_fpr: 0.05            # 5% 的 ID 样本被误判为 OOD
-  threshold_file: "outputs/models/ood_threshold.json"
+  15: [0]      # normal

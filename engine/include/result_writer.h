@@ -7,7 +7,6 @@
 #pragma once
 
 #include <string>
-#include <fstream>
 #include <memory>
 #include <mutex>
 #include "flow_manager.h"
@@ -30,6 +29,32 @@ struct Decision {
     RuleResult rule;
     RuleResult rule_b;
     ModelResult model;
+    // 未知类别拒识: ood_distance < 0 表示未检查; 被拒识时 pre_ood_label_a 为原判定
+    float ood_distance = -1;
+    std::string pre_ood_label_a;
+    // 专家规则: 命中的全部专家规则 id 与证据标记 (不论是否决定了结论)
+    std::vector<std::string> expert_hits;
+    std::vector<std::string> tags;
+};
+
+// 追加写的 JSONL 文件: 自带缓冲, 只在行边界调用 write(2)。
+// 文件在任何时刻都以完整行结束, 读者 (tail/监控脚本) 看不到半行; 进程被强杀时
+// 只丢失缓冲中的整行。打开已有文件时若末尾缺换行 (上次写到一半), 先补换行,
+// 避免新行接在残行后面。调用方负责加锁。
+class LineLog {
+public:
+    ~LineLog() { close(); }
+    bool open(const std::string& path);
+    void close();
+    bool is_open() const { return fd_ >= 0; }
+    void append(const std::string& line);   // line 不含换行符
+    void flush();
+    uint64_t write_errors = 0;              // write(2) 失败次数 (磁盘满、IO 错误)
+
+private:
+    int fd_ = -1;
+    bool need_newline_ = false;
+    std::string buf_;
 };
 
 class ResultWriter {
@@ -48,6 +73,7 @@ public:
     void flush();
 
     uint64_t n_features = 0, n_results = 0, n_explains = 0;
+    uint64_t write_errors();
 
 private:
     std::string iso_ts(uint64_t ts_ns) const;
@@ -56,7 +82,7 @@ private:
     const EngineConfig* cfg_ = nullptr;
     const FeatureContract* contract_ = nullptr;
     std::string salt_;
-    std::ofstream feat_, res_, exp_;
+    LineLog feat_, res_, exp_;
     // Each stream synchronizes writes with flush without serializing other files.
     std::mutex feat_mu_, res_mu_, exp_mu_;
 };

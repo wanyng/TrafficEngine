@@ -1,0 +1,21 @@
+[build_lab_dataset] 抓包过滤: (ip or ip6) and (tcp or (udp and not port 53 and not port 123 and not port 5355)) and not port 80 and not port 25 and not port 137 and not port 138 and not port 139
+
+[build_lab_dataset] 提取完成: 90241 条流, 用时 178.5s
+[build_lab_dataset] 类别分布:
+     0 clash          : 10854
+     1 tor            : 216
+     2 v2ray          : 10197
+     3 shadowsocks    : 3109
+     4 cobalt_strike  : 3822
+     5 behinder       : 730
+     6 antsword       : 1005
+     7 godzilla       : 398
+     8 ligolo_ng      : 60
+     9 nikto          : 51753
+    10 openvpn_udp    : 53
+    11 netch          : 5778
+    12 openvpn_tls    : 98
+    13 psiphon_tcp    : 94
+    14 psiphon_tls    : 98
+    15 normal         : 1976
+[build_lab_dataset] 已保存 -> outputs/datasets/lab_integrated.npz

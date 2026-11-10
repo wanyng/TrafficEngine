@@ -24,6 +24,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from data.label_utils import load_npz_arrays, schema_num_classes  # noqa: E402
+
 import numpy as np
 import torch
 
@@ -43,19 +45,19 @@ logging.basicConfig(
 logger = logging.getLogger("train_lab_cnn")
 
 
-def load_npz(path: str) -> dict:
-    d = np.load(path, allow_pickle=True)
+def load_npz(path: str, keep_no_payload: bool = False) -> dict:
+    d = load_npz_arrays(path, keep_no_payload)
     data = {
         "flowstats": d["flowstats"].astype(np.float32),
-        "pstats": d["pstats"].astype(np.float32) if "pstats" in d.files else None,
-        "behavior": d["behavior"].astype(np.float32) if "behavior" in d.files else None,
+        "pstats": d["pstats"].astype(np.float32) if "pstats" in d else None,
+        "behavior": d["behavior"].astype(np.float32) if "behavior" in d else None,
         "labels": {
             "layer_a": d["layer_a"].astype(np.int64),
             "layer_b": d["layer_b"].astype(np.int64),
         },
-        "feature_names": [str(x) for x in d["feature_names"]] if "feature_names" in d.files else None,
+        "feature_names": [str(x) for x in d["feature_names"]] if "feature_names" in d else None,
     }
-    if "pcap_files" in d.files:
+    if "pcap_files" in d:
         data["pcap_files"] = d["pcap_files"]
     return data
 
@@ -168,8 +170,10 @@ def main() -> None:
     ap.add_argument("--val-ratio", type=float, default=0.15)
     ap.add_argument("--split-method", choices=["stratified", "random", "group"], default="stratified")
     ap.add_argument("--max-samples", type=int, default=0)
-    ap.add_argument("--num-classes-a", type=int, default=18)
-    ap.add_argument("--num-classes-b", type=int, default=5)
+    ap.add_argument("--keep-no-payload", action="store_true",
+                    help="保留无载荷流 (默认剔除, 与引擎在线口径一致)")
+    ap.add_argument("--num-classes-a", type=int, default=schema_num_classes()[0])
+    ap.add_argument("--num-classes-b", type=int, default=schema_num_classes()[1])
     ap.add_argument("--pstats-out-dim", type=int, default=128)
     ap.add_argument("--flowstats-out-dim", type=int, default=64)
     ap.add_argument("--behavior-out-dim", type=int, default=64)
@@ -191,7 +195,7 @@ def main() -> None:
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(args.seed)
 
-    data = load_npz(args.npz)
+    data = load_npz(args.npz, args.keep_no_payload)
     if args.max_samples and len(data["flowstats"]) > args.max_samples:
         rng = np.random.default_rng(args.seed)
         idx = rng.choice(len(data["flowstats"]), size=args.max_samples, replace=False)

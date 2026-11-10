@@ -1,0 +1,25 @@
+# 数据与大文件不进镜像, 运行时挂载
+datasets/
+outputs/datasets/
+outputs/run_logs/
+logs/
+dist/
+*.tar.gz
+*.zip
+engine/build/
+# 含密钥或脱敏盐的配置不进镜像
+view/config.yaml
+configs/hash_salt
+# 其他
+.git/
+**/__pycache__/
+*.pyc
+.agents/
+.vscode/
+.idea/
+# docs/ 只打包四份交付文档 (其余为内部材料)
+docs/*
+!docs/技术报告.docx
+!docs/代码说明文档.docx
+!docs/日志字段说明.docx
+!docs/部署说明.docx

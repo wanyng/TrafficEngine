@@ -34,6 +34,7 @@ EngineConfig EngineConfig::load(const std::string& path) {
         c.interface       = cap["interface"].as_string(c.interface);
         c.pcap_file       = cap["pcap_file"].as_string(c.pcap_file);
         c.bpf_filter      = cap["bpf_filter"].as_string(c.bpf_filter);
+        c.offline_bpf     = cap["offline_bpf"].as_bool(c.offline_bpf);
         c.snaplen         = cap["snaplen"].as_int(c.snaplen);
         c.promisc         = cap["promisc"].as_bool(c.promisc);
         c.timeout_ms      = cap["timeout_ms"].as_int(c.timeout_ms);
@@ -46,6 +47,7 @@ EngineConfig EngineConfig::load(const std::string& path) {
                                     fl["tcp_timeout_sec"].as_int(c.idle_timeout_sec));
         c.active_timeout_sec  = fl["active_timeout_sec"].as_int(c.active_timeout_sec);
         c.min_packets         = fl["min_packets"].as_int(c.min_packets);
+        c.no_payload_unclassified = fl["no_payload_unclassified"].as_bool(c.no_payload_unclassified);
         c.max_active_flows    = static_cast<uint64_t>(fl["max_active_flows"].as_double(c.max_active_flows));
         c.age_scan_interval_sec = fl["age_scan_interval_sec"].as_int(c.age_scan_interval_sec);
     }
@@ -60,6 +62,7 @@ EngineConfig EngineConfig::load(const std::string& path) {
     if (re.is_map()) {
         c.rule_enabled         = re["enabled"].as_bool(c.rule_enabled);
         c.rules_path           = re["rules_path"].as_string(c.rules_path);
+        c.expert_rules_path    = re["expert_rules_path"].as_string(c.expert_rules_path);
         c.high_conf_threshold  = re["high_conf_threshold"].as_double(c.high_conf_threshold);
         c.low_conf_threshold   = re["low_conf_threshold"].as_double(c.low_conf_threshold);
     }
@@ -72,7 +75,8 @@ EngineConfig EngineConfig::load(const std::string& path) {
         c.layer_a_path        = mo["layer_a_path"].as_string(c.layer_a_path);
         c.layer_b_path        = mo["layer_b_path"].as_string(c.layer_b_path);
         c.onnx_path           = mo["onnx_path"].as_string(c.onnx_path);
-        c.ood_threshold_path  = mo["ood_threshold_path"].as_string(c.ood_threshold_path);
+        c.unknown_enabled     = mo["unknown_enabled"].as_bool(c.unknown_enabled);
+        c.ood_path            = mo["ood_path"].as_string(c.ood_path);
         c.model_is_placeholder= mo["is_placeholder"].as_bool(c.model_is_placeholder);
     }
 
@@ -86,6 +90,7 @@ EngineConfig EngineConfig::load(const std::string& path) {
         c.write_features   = lg["write_features"].as_bool(c.write_features);
         c.write_results    = lg["write_results"].as_bool(c.write_results);
         c.write_explain    = lg["write_explain"].as_bool(c.write_explain);
+        c.write_evidence   = lg["write_evidence"].as_bool(c.write_evidence);
         c.explain_sample_rate = lg["explain_sample_rate"].as_int(c.explain_sample_rate);
         c.hash_salt_file   = lg["hash_salt_file"].as_string(c.hash_salt_file);
         c.flush_interval_sec = lg["flush_interval_sec"].as_int(c.flush_interval_sec);
@@ -128,7 +133,7 @@ void EngineConfig::print_summary() const {
               << "\n";
     std::cout << "  run mode            : " << run_mode_name(mode) << "\n";
     std::cout << "  rule engine         : " << (rule_enabled ? "on" : "off")
-              << "  (" << rules_path << ")\n";
+              << "  (" << rules_path << ", 专家规则 " << expert_rules_path << ")\n";
     std::cout << "  model               : " << (model_enabled ? "on" : "off")
               << "  backend=" << model_backend
               << (model_is_placeholder ? "  [PLACEHOLDER]" : "") << "\n";
@@ -136,7 +141,8 @@ void EngineConfig::print_summary() const {
     std::cout << "  feature contract    : " << feature_contract << "\n";
     std::cout << "  log dir             : " << log_dir << "\n";
     std::cout << "  flow idle/active/minpk: " << idle_timeout_sec << "/"
-              << active_timeout_sec << " s, min_pk=" << min_packets << "\n";
+              << active_timeout_sec << " s, min_pk=" << min_packets
+              << ", no_payload_unclassified=" << (no_payload_unclassified ? "true" : "false") << "\n";
     std::cout << "  threads             : workers=" << num_workers
               << " model_workers=" << num_model_workers
               << " cap_q=" << capture_queue_size

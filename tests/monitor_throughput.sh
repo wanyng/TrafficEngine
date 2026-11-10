@@ -137,11 +137,11 @@ fi
 echo "说明: cap_drop 是 AF_PACKET/RX_RING 层统计，不覆盖 NIC missed。"
 
 echo; echo "【5】应用队列层"
-for field in overflow w_drop e_drop flow_reject; do
+for field in overflow w_drop e_drop flow_reject log_err; do
   before=$(stats_field "$B_STATS" "$field"); after=$(stats_field "$A_STATS" "$field")
   echo "$field 累计值: ${after:-N/A} | 采样增量: +$(delta "${before:-N/A}" "${after:-N/A}")"
 done
-echo "说明: 这些只表示引擎内部队列/流表，不代表 NIC 层状态。"
+echo "说明: 这些只表示引擎内部队列/流表，不代表 NIC 层状态；log_err 是日志写盘失败次数 (磁盘满/IO 错误)。"
 
 echo; echo "【6】引擎处理层"
 for field in pkts model_sent model_done model_fail; do
@@ -161,7 +161,20 @@ echo "AF_PACKET 丢弃比例:   见【4】（不覆盖 NIC 层丢弃）"
 echo "应用队列丢弃比例:     不提供综合值，见【5】各项增量"
 echo "端到端综合丢包率:     N/A（各层统计对象不同，不能准确合并）"
 
-echo; echo "【9】引擎状态"
+echo; echo "【9】日志完整性（最后 1000 行，逐行严格解析 JSON，不依赖 jq）"
+CHECKER=""
+for c in "$(dirname "$0")/check_jsonl.py" /opt/traffic-engine/tools/check_jsonl.py; do
+  [[ -f "$c" ]] && { CHECKER="$c"; break; }
+done
+if [[ -z "$CHECKER" ]]; then
+  echo "N/A: 未找到 check_jsonl.py"
+elif ! command -v python3 >/dev/null 2>&1; then
+  echo "N/A: 缺少 python3"
+else
+  python3 "$CHECKER" --tail 1000 --show 2 "$RESULT_FILE" "$EXPLAIN_FILE" || true
+fi
+
+echo; echo "【10】引擎状态"
 systemctl is-active traffic-engine 2>/dev/null || true
 echo "最新 stats: ${A_STATS:-N/A}"
 echo "========================================"

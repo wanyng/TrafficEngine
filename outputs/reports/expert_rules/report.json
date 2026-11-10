@@ -1,0 +1,141 @@
+{
+  "rules": [
+    {
+      "id": "expert_openvpn_tcp_framing",
+      "layer": "a",
+      "label": "openvpn_tls",
+      "tags": [],
+      "hits": 97,
+      "hits_by_class": {
+        "openvpn_tls": 97
+      },
+      "normal_hits": 0,
+      "unknown_hits": 0,
+      "precision": 1.0,
+      "recall": 0.9898
+    },
+    {
+      "id": "expert_openvpn_udp_header",
+      "layer": "a",
+      "label": "openvpn_udp",
+      "tags": [],
+      "hits": 53,
+      "hits_by_class": {
+        "openvpn_udp": 53
+      },
+      "normal_hits": 0,
+      "unknown_hits": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    {
+      "id": "expert_tor_link_handshake",
+      "layer": "a",
+      "label": "tor",
+      "tags": [],
+      "hits": 116,
+      "hits_by_class": {
+        "tor": 110,
+        "unknown": 6
+      },
+      "normal_hits": 0,
+      "unknown_hits": 6,
+      "precision": 1.0,
+      "recall": 0.5366
+    },
+    {
+      "id": "expert_tor_cell_records",
+      "layer": "a",
+      "label": "tor",
+      "tags": [],
+      "hits": 135,
+      "hits_by_class": {
+        "tor": 94,
+        "unknown": 41
+      },
+      "normal_hits": 0,
+      "unknown_hits": 41,
+      "precision": 1.0,
+      "recall": 0.4585
+    },
+    {
+      "id": "expert_tag_sni_ip_literal",
+      "layer": "a",
+      "label": null,
+      "tags": [
+        "sni_ip_literal"
+      ],
+      "hits": 52758,
+      "hits_by_class": {
+        "nikto": 51753,
+        "antsword": 1005
+      },
+      "normal_hits": 0,
+      "unknown_hits": 0
+    },
+    {
+      "id": "expert_tag_fully_encrypted",
+      "layer": "a",
+      "label": null,
+      "tags": [
+        "fully_encrypted"
+      ],
+      "hits": 1973,
+      "hits_by_class": {
+        "shadowsocks": 1486,
+        "unknown": 483,
+        "normal": 4
+      },
+      "normal_hits": 4,
+      "unknown_hits": 483
+    },
+    {
+      "id": "expert_tag_port_scan",
+      "layer": "a",
+      "label": null,
+      "tags": [
+        "port_scan"
+      ],
+      "hits": 0,
+      "hits_by_class": {},
+      "normal_hits": 0,
+      "unknown_hits": 0
+    },
+    {
+      "id": "expert_rapid_requests",
+      "layer": "b",
+      "label": "C3_scan",
+      "tags": [
+        "rapid_connections"
+      ],
+      "hits": 51102,
+      "hits_by_class": {
+        "nikto": 51101,
+        "netch": 1
+      },
+      "normal_hits": 0,
+      "unknown_hits": 0,
+      "precision": 1.0,
+      "recall": 0.9874
+    }
+  ],
+  "flows_by_class": {
+    "antsword": 1005,
+    "behinder": 730,
+    "clash": 4797,
+    "cobalt_strike": 3749,
+    "godzilla": 398,
+    "ligolo_ng": 60,
+    "netch": 2939,
+    "nikto": 51753,
+    "normal": 1888,
+    "openvpn_tls": 98,
+    "openvpn_udp": 53,
+    "psiphon_tcp": 94,
+    "psiphon_tls": 98,
+    "shadowsocks": 2824,
+    "tor": 205,
+    "v2ray": 4638,
+    "unknown": 8321
+  }
+}

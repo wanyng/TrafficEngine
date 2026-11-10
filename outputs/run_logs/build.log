@@ -1,0 +1,6 @@
+[build] 启用 libpcap 实时抓包
+[build] 启用 LightGBM 后端: /data/YBJ/WY/env/TrafficC/lib/python3.12/site-packages/lightgbm/lib/lib_lightgbm.so
+[build] 编译器: g++ (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0
+[build] 源文件: 18 个
+[build] 完成 -> /data/YBJ/WY/TrafficClassification/engine/build/traffic-engine
+[build] 自检 OK (--help 可执行)

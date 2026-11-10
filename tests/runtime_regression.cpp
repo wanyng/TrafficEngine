@@ -76,6 +76,22 @@ static void test_ring() {
     assert(status(0) == TP_STATUS_USER);
 }
 
+// 上次进程写到一半 (末尾缺换行) 时, 重新打开后先补换行, 新行不会接在残行后面;
+// 关闭后文件以完整行结束。
+static void test_line_log(const char* directory) {
+    std::string path = std::string(directory) + "/torn.jsonl";
+    { FILE* f = fopen(path.c_str(), "w"); fputs("{\"a\":1}\n{\"b\":", f); fclose(f); }
+    LineLog log;
+    assert(log.open(path));
+    log.append("{\"c\":3}");
+    log.append("{\"d\":4}");
+    log.close();
+    std::string body;
+    { FILE* f = fopen(path.c_str(), "r"); char buf[256]; size_t n = fread(buf, 1, sizeof(buf), f); fclose(f); body.assign(buf, n); }
+    assert(body == "{\"a\":1}\n{\"b\":\n{\"c\":3}\n{\"d\":4}\n");
+    assert(log.write_errors == 0);
+}
+
 static void test_writer(const char* directory) {
     EngineConfig cfg;
     cfg.log_dir = directory;
@@ -110,11 +126,25 @@ static void test_writer(const char* directory) {
     flush.join();
     writer.close();
     assert(writer.n_results == 10000 && writer.n_explains == 10000);
+    // 每个文件恰好 10000 个完整行: 每行以 { 开头、} 结尾
+    for (const char* name : {"detection_result.jsonl", "flow_features.jsonl", "explain.jsonl"}) {
+        FILE* f = fopen((std::string(directory) + "/" + name).c_str(), "r");
+        assert(f);
+        int lines = 0, c, prev = '\n', bad = 0;
+        while ((c = fgetc(f)) != EOF) {
+            if (prev == '\n' && c != '{') bad++;
+            if (c == '\n') { lines++; if (prev != '}') bad++; }
+            prev = c;
+        }
+        fclose(f);
+        assert(lines == 10000 && bad == 0 && prev == '\n');
+    }
 }
 
 int main(int argc, char** argv) {
     assert(argc == 2);
     test_ring();
+    test_line_log(argv[1]);
     test_writer(argv[1]);
     puts("runtime regression passed");
 }

@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <cmath>
 #include "packet_parser.h"
+#include "proto_probe.h"
 
 // 归一化双向五元组 key: 对 (ip,port) 端点排序, 使双向同 key。
 struct FlowKey {
@@ -89,6 +90,11 @@ struct FlowFeatures {
     uint64_t first_ts_ns = 0, last_ts_ns = 0;
     uint64_t total_packets = 0;
     uint64_t total_bytes = 0;
+    uint64_t payload_bytes = 0;    // 双向应用数据字节 (不计 TCP <=1 字节段); 0 = 无载荷流
+
+    // 扩展特征 (专家规则用, 名字见 proto_probe.h 的 ext::NAMES): 协议结构要素 + 跨流行为
+    std::vector<float> ext;
+    std::string ja3;               // TLS ClientHello 的 JA3 (md5), 无则为空
 };
 
 struct FlowState {
@@ -117,9 +123,16 @@ struct FlowState {
     // TCP 标志位双向计数
     uint64_t fin=0, syn=0, rst=0, psh=0, ack=0, urg=0, cwr=0, ece=0;
 
+    uint64_t payload_bytes = 0;    // 双向应用数据字节 (不计 TCP <=1 字节段)
+
     // PSTATS: 前30包 (size, direction, ipt)
     struct Pkt { float size; float dir; float ipt; };
     std::vector<Pkt> pstats;
+
+    // 协议结构要素 (extract 时定稿, 故 mutable) 与首个 SYN 上的跨流行为统计
+    mutable ProtoProbe probe;
+    bool bh_set = false;
+    float bh[4] = {-1, -1, -1, -1};
 
     uint64_t pkt_count = 0;
     bool stage1_done = false;
@@ -161,6 +174,10 @@ public:
 private:
     FlowKey make_key(const ParsedPacket& p) const;
     int timeout_for(const FlowState& f) const;
+    // 在 now_sec 时刻该流是否已空闲超时或超过活跃时长 (包到达与周期扫描共用)
+    bool expired_at(const FlowState& f, double now_sec) const;
+    // 结束一条流: 满足最小包数时转 stage2 (调用方负责从表中删除)
+    void finish(FlowState& f);
 
     std::unordered_map<FlowKey, FlowState, FlowKeyHash> table_;
     std::vector<FlowFeatures> stage1_q_, stage2_q_;

@@ -19,6 +19,8 @@ from sklearn.model_selection import train_test_split
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
 
+from data.label_utils import load_npz_arrays, schema_num_classes  # noqa: E402
+
 
 FEATURE_SETS = {
     "flowstats_only": ("flowstats",),
@@ -37,7 +39,7 @@ def _load_features(z, parts):
 def _feature_names(z, parts):
     names = []
     if "flowstats" in parts:
-        names.extend([str(x) for x in z["feature_names"]] if "feature_names" in z.files
+        names.extend([str(x) for x in z["feature_names"]] if "feature_names" in z
                      else [f"flowstats_{i}" for i in range(z["flowstats"].shape[1])])
     if "pstats" in parts:
         for i in range(z["pstats"].shape[1]):
@@ -132,7 +134,9 @@ def main():
     ap.add_argument("--npz", default="outputs/datasets/lab_integrated.npz")
     ap.add_argument("--out", default="outputs/reports/lgbm_feature_inference_benchmark.json")
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--num-classes-a", type=int, default=18)
+    ap.add_argument("--keep-no-payload", action="store_true",
+                    help="保留无载荷流 (默认剔除, 与引擎在线口径一致)")
+    ap.add_argument("--num-classes-a", type=int, default=schema_num_classes()[0])
     ap.add_argument("--num-leaves", type=int, default=63)
     ap.add_argument("--learning-rate", type=float, default=0.05)
     ap.add_argument("--num-boost-round", type=int, default=160)
@@ -143,7 +147,7 @@ def main():
     ap.add_argument("--repeats", type=int, default=5)
     args = ap.parse_args()
 
-    z = np.load(args.npz, allow_pickle=True)
+    z = load_npz_arrays(args.npz, args.keep_no_payload)
     y = z["layer_a"].astype(np.int64)
     train_idx, val_idx, test_idx = _split(y, args.seed)
 

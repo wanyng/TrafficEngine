@@ -19,6 +19,8 @@
 #include "label_schema.h"
 #include "rule_engine.h"
 #include "model_backend.h"
+#include "ood_detector.h"
+#include "behavior_tracker.h"
 #include "result_writer.h"
 #include "spsc_queue.h"
 #include "mpsc_queue.h"
@@ -47,6 +49,8 @@ struct QueuedPacket {
     uint32_t caplen = 0;
     uint32_t wirelen = 0;
     int linktype = 1;
+    bool has_bh = false;          // 新建 TCP 连接的 SYN: 收包线程按包序算好的跨流行为统计
+    float bh[4] = {-1, -1, -1, -1};
     uint8_t data[1600];
 };
 
@@ -85,6 +89,10 @@ struct FiveTuple {
     uint8_t ip_lo[16], ip_hi[16];
     uint16_t port_lo, port_hi;
     uint8_t proto;
+    // 未归一化的方向信息 (跨流行为统计用)
+    uint8_t src[16], dst[16];
+    uint16_t sport, dport;
+    uint8_t tcp_flags;
 };
 
 // IPv4 地址映射为 ::ffff:x.x.x.x (IPv4-mapped IPv6)
@@ -181,6 +189,9 @@ bool fast_extract_5tuple(const uint8_t* data, uint32_t caplen,
     const uint8_t* l4 = data + l4off;
     uint16_t sport = (static_cast<uint16_t>(l4[0]) << 8) | l4[1];
     uint16_t dport = (static_cast<uint16_t>(l4[2]) << 8) | l4[3];
+    std::memcpy(ft.src, addr_a, 16); std::memcpy(ft.dst, addr_b, 16);
+    ft.sport = sport; ft.dport = dport;
+    ft.tcp_flags = (proto == 6 && l4off + 14 <= caplen) ? l4[13] : 0;
 
     // 归一化: 按地址字典序
     int cmp = std::memcmp(addr_a, addr_b, 16);
@@ -277,6 +288,46 @@ int main(int argc, char** argv) {
                       << ", layer_b=" << rules.rule_count_b() << ")\n";
     }
 
+    // 专家规则: 协议结构要素/跨流行为, 优先于模型导出规则 (rules/expert_rules.yaml)
+    RuleEngine expert;
+    if (cfg.rule_enabled && !cfg.expert_rules_path.empty()) {
+        std::string err;
+        if (!expert.load(cfg.expert_rules_path, contract, schema, err, true))
+            std::cerr << "[expert_rules] " << err << "\n";
+        else
+            std::cout << "[expert_rules] 已加载 " << expert.rule_count() << " 条专家规则"
+                      << " (layer_a=" << expert.rule_count_a() << ", layer_b=" << expert.rule_count_b()
+                      << ", 证据标记=" << expert.rule_count_tag() << ")\n";
+    }
+    BehaviorTracker behavior;
+
+    // 模型输出类数必须与 schema 一致, 否则类下标会被静默映射成错误类名。
+    if (cfg.model_enabled) {
+        std::string err;
+        auto probe = make_model_backend(cfg, err);
+        if (probe && probe->available()) {
+            int na = probe->num_classes_a(), nb = probe->num_classes_b();
+            if ((na > 0 && na != schema.num_classes_a) || (nb > 0 && nb != schema.num_classes_b)) {
+                std::cerr << "[fatal] 模型类数与 label_schema 不一致: model layer_a=" << na
+                          << " layer_b=" << nb << ", schema layer_a=" << schema.num_classes_a
+                          << " layer_b=" << schema.num_classes_b
+                          << "。请用当前 schema 重新训练模型或换回匹配的 schema。\n";
+                return 1;
+            }
+        }
+    }
+
+    // 未知类别拒识 (规则/模型判定之后的统一检查)
+    OodDetector ood;
+    if (cfg.unknown_enabled && cfg.mode != RunMode::Diagnostic) {
+        std::string err;
+        if (!ood.load(cfg.ood_path, contract.flowstats_dim, schema.num_classes_a, err)) {
+            std::cerr << "[fatal] " << err << "。不需要未知类别拒识时设 model.unknown_enabled: false\n";
+            return 1;
+        }
+        std::cout << "[ood] 未知类别拒识: " << cfg.ood_path << " 阈值 " << ood.threshold() << "\n";
+    }
+
     // 结果写出 (Writer 线程独占)
     ResultWriter writer;
     { std::string err;
@@ -290,6 +341,7 @@ int main(int argc, char** argv) {
 
     const int N = cfg.num_workers;
     const bool offline = cap->is_offline();
+    bool read_failed = false;
 
     // 检测是否为多通道收包后端 (AF_PACKET FANOUT)
     MultiCaptureSource* multi_cap = dynamic_cast<MultiCaptureSource*>(cap.get());
@@ -322,15 +374,72 @@ int main(int argc, char** argv) {
     std::atomic<uint64_t> stat_dropped_queue{0};
     std::atomic<uint64_t> stat_rule_hit{0};
     std::atomic<uint64_t> stat_normal_fast{0};
+    std::atomic<uint64_t> stat_no_payload{0};
     std::atomic<uint64_t> stat_model_sent{0};
     std::atomic<uint64_t> stat_model_done{0};
     std::atomic<uint64_t> stat_queue_drop{0};
     std::atomic<uint64_t> stat_writer_drop{0};
     std::atomic<uint64_t> stat_explain_drop{0};
     std::atomic<uint64_t> stat_model_fail{0};
+    std::atomic<uint64_t> stat_unknown{0};
+
+    // 规则/模型给出了工具判定, 但该流与此类训练流量都不相似 (最近邻距离超过阈值) -> unknown。
+    // 在入写出队列前检查, 计算分摊在 worker / 模型线程上。
+    auto apply_unknown = [&](WriteItem& it) {
+        Decision& d = it.d;
+        if (!ood.loaded() || d.label_a_id < 0) return;
+        if (d.decision_source_a != "rule" && d.decision_source_a != "model") return;
+        d.ood_distance = ood.distance(it.fv.flowstats, d.label_a_id);
+        if (!(d.ood_distance > ood.threshold())) return;
+        d.pre_ood_label_a = d.label_a;
+        d.decision_source_a = "ood";
+        d.label_a = "unknown";
+        d.label_a_id = -1;
+        d.conf_a = 0;
+        d.label_b = "unknown";
+        d.decision_source_b = "ood";
+        d.conf_b = 0;
+        d.is_suspicious = true;
+        stat_unknown.fetch_add(1, std::memory_order_relaxed);
+    };
+
+    // 下游队列入队。离线回放必须不丢: 队列满时阻塞等待下游消费 (反压),
+    // 结果与机器负载/线程数无关; 实时抓包保持非阻塞, 满则由调用方计数丢弃。
+    auto push_writer = [&](WriteItem&& it) -> bool {
+        Decision& d = it.d;
+        if (d.decision_source_a == "rule" && d.rule.matched && d.rule.expert) d.decision_source_a = "expert";
+        if (d.decision_source_b == "rule" && d.rule_b.matched && d.rule_b.expert) d.decision_source_b = "expert";
+        if (expert.loaded() && !it.fv.ext.empty()) expert.evaluate_all(it.fv, d.expert_hits, d.tags);
+        apply_unknown(it);
+        if (offline) { writer_queue.push(std::move(it)); return true; }
+        return writer_queue.try_push(std::move(it));
+    };
+    auto push_model = [&](ModelQueueItem&& it) -> bool {
+        if (offline) { model_queue.push(std::move(it)); return true; }
+        return model_queue.try_push(std::move(it));
+    };
+    auto push_explain = [&](WriteItem&& it) -> bool {
+        if (offline) { explain_queue.push(std::move(it)); return true; }
+        return explain_queue.try_push(std::move(it));
+    };
 
     // safe_ports 查找集 (从配置加载)
     std::unordered_set<uint16_t> safe_ports_set(cfg.safe_ports.begin(), cfg.safe_ports.end());
+
+    // 无载荷流不做工具/行为分类 (训练与评估同样剔除); 返回 true 表示已写出结论。
+    auto emit_no_payload = [&](FlowFeatures& fv) -> bool {
+        if (!cfg.no_payload_unclassified || fv.payload_bytes != 0) return false;
+        Decision d;
+        d.model_is_placeholder = cfg.model_is_placeholder;
+        d.decision_source_a = "no_payload";
+        d.label_a = "unknown";
+        d.label_b = "B0_none";
+        d.decision_source_b = "none";
+        stat_no_payload.fetch_add(1, std::memory_order_relaxed);
+        if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
+            stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    };
 
     // ============================================================
     // Writer 线程 (快路径: 只写 detection_result + features, 不做 SHAP)
@@ -339,23 +448,22 @@ int main(int argc, char** argv) {
     std::thread writer_thread([&]() {
         WriteItem item;
         auto flush_interval = std::chrono::seconds(cfg.flush_interval_sec > 0 ? cfg.flush_interval_sec : 3);
+        auto last_flush = std::chrono::steady_clock::now();
         while (true) {
             int rc = writer_queue.wait_pop_for(item, flush_interval);
             if (rc == -1) break;  // closed
-            if (rc == 0) {
-                if (g_reopen_logs.exchange(false)) {
-                    std::string err;
-                    if (!writer.reopen(err))
-                        std::cerr << "[result_writer] 日志轮转后重新打开失败: " << err << "\n";
-                }
-                writer.flush();
-                continue;
-            }
             if (g_reopen_logs.exchange(false)) {
                 std::string err;
                 if (!writer.reopen(err))
                     std::cerr << "[result_writer] 日志轮转后重新打开失败: " << err << "\n";
             }
+            // 队列持续有数据时也按间隔刷盘 (三个日志文件一起刷)
+            auto now = std::chrono::steady_clock::now();
+            if (rc == 0 || now - last_flush >= flush_interval) {
+                writer.flush();
+                last_flush = now;
+            }
+            if (rc == 0) continue;
             if (cfg.write_features) writer.write_features(item.fv);
             if (cfg.mode != RunMode::Diagnostic) {
                 if (cfg.write_results) writer.write_result(item.fv, item.d);
@@ -368,7 +476,7 @@ int main(int argc, char** argv) {
                         bool should_explain = (cfg.explain_sample_rate <= 1) ||
                             ((item.fv.flow_id % static_cast<uint64_t>(cfg.explain_sample_rate)) == 0);
                         if (should_explain) {
-                            if (!explain_queue.try_push(WriteItem{std::move(item.fv), std::move(item.d)}))
+                            if (!push_explain(WriteItem{std::move(item.fv), std::move(item.d)}))
                                 stat_explain_drop.fetch_add(1, std::memory_order_relaxed);
                             else
                                 explain_sampled.fetch_add(1, std::memory_order_relaxed);
@@ -536,7 +644,7 @@ int main(int argc, char** argv) {
                     stat_model_done.fetch_add(1, std::memory_order_relaxed);
                     if (d.decision_source_a == "none")
                         stat_model_fail.fetch_add(1, std::memory_order_relaxed);
-                    if (!writer_queue.try_push(WriteItem{std::move(item.fv), std::move(d)}))
+                    if (!push_writer(WriteItem{std::move(item.fv), std::move(d)}))
                         stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
                 }
             }
@@ -556,9 +664,12 @@ int main(int argc, char** argv) {
     };
     std::vector<WorkerStats> worker_stats(N);
 
+    // 必须与 worker 线程同寿命 (main 作用域) 并按值捕获: 曾在 if 块内声明并按引用捕获,
+    // 块结束后线程读到被复用的栈内存, 离线回放偶发按墙钟老化, 把一条流切成两段。
+    const bool offline_replay = (cfg.capture_backend == "file");
     if (!multi_cap) {
     for (int wid = 0; wid < N; ++wid) {
-        workers.emplace_back([&, wid]() {
+        workers.emplace_back([&, wid, offline_replay]() {
             PacketParser parser;
             FlowManager fm(&cfg);
             auto& q = *worker_queues[wid];
@@ -573,13 +684,16 @@ int main(int argc, char** argv) {
                         Decision d;
                         d.decision_source_a = "diagnostic";
                         d.model_is_placeholder = cfg.model_is_placeholder;
-                        if (!writer_queue.try_push(WriteItem{std::move(fv), std::move(d)}))
+                        if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
                             stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
                         continue;
                     }
 
                     // 步骤 1: layerA 规则匹配
-                    RuleResult rr_a = rules.evaluate_a(fv);
+                    if (emit_no_payload(fv)) continue;
+
+                    RuleResult rr_a = expert.evaluate_a(fv);
+                    if (!rr_a.matched) rr_a = rules.evaluate_a(fv);
                     bool a_confident = rr_a.matched && rr_a.confidence >= cfg.high_conf_threshold;
 
                     if (a_confident) {
@@ -600,11 +714,12 @@ int main(int argc, char** argv) {
                                 d.decision_source_b = "hierarchy";
                             }
                             stat_rule_hit.fetch_add(1, std::memory_order_relaxed);
-                            if (!writer_queue.try_push(WriteItem{std::move(fv), std::move(d)}))
+                            if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
                                 stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
                         } else {
                             // 步骤 2: 攻击类 → layerB 规则匹配
-                            RuleResult rr_b = rules.evaluate_b(fv);
+                            RuleResult rr_b = expert.evaluate_b(fv);
+                            if (!rr_b.matched) rr_b = rules.evaluate_b(fv);
                             bool b_confident = rr_b.matched && rr_b.confidence >= cfg.high_conf_threshold;
 
                             if (b_confident) {
@@ -618,11 +733,11 @@ int main(int argc, char** argv) {
                                 d.rule = rr_a;
                                 d.rule_b = rr_b;
                                 stat_rule_hit.fetch_add(1, std::memory_order_relaxed);
-                                if (!writer_queue.try_push(WriteItem{std::move(fv), std::move(d)}))
+                                if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
                                     stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
                             } else {
                                 // 步骤 3: layerB 规则未命中 → 模型兜底
-                                if (model_queue.try_push(ModelQueueItem{std::move(fv), rr_a})) {
+                                if (push_model(ModelQueueItem{std::move(fv), rr_a})) {
                                     stat_model_sent.fetch_add(1, std::memory_order_relaxed);
                                 } else {
                                     stat_queue_drop.fetch_add(1, std::memory_order_relaxed);
@@ -636,7 +751,7 @@ int main(int argc, char** argv) {
                         d.decision_source_a = "none";
                         d.label_a = "unknown";
                         d.is_suspicious = true;
-                        if (!writer_queue.try_push(WriteItem{std::move(fv), std::move(d)}))
+                        if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
                             stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
                     } else {
                         // 步骤 3: layerA 规则未命中
@@ -649,9 +764,9 @@ int main(int argc, char** argv) {
                             d.label_b = "B0_none";
                             d.decision_source_b = "hierarchy";
                             stat_normal_fast.fetch_add(1, std::memory_order_relaxed);
-                            if (!writer_queue.try_push(WriteItem{std::move(fv), std::move(d)}))
+                            if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
                                 stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
-                        } else if (model_queue.try_push(ModelQueueItem{std::move(fv), RuleResult{}})) {
+                        } else if (push_model(ModelQueueItem{std::move(fv), RuleResult{}})) {
                             stat_model_sent.fetch_add(1, std::memory_order_relaxed);
                         } else {
                             stat_queue_drop.fetch_add(1, std::memory_order_relaxed);
@@ -673,6 +788,7 @@ int main(int argc, char** argv) {
 
                     ParsedPacket pp = parser.parse(raw);
                     if (pp.valid) {
+                        if (qp.has_bh) { pp.has_bh = true; std::memcpy(pp.bh, qp.bh, sizeof(pp.bh)); }
                         double ts_sec = static_cast<double>(pp.ts_ns) / 1e9;
                         fm.process(pp);
 
@@ -688,16 +804,20 @@ int main(int argc, char** argv) {
                     auto s1 = fm.harvest_stage1(); if (!s1.empty()) process_features(s1);
                     auto s2 = fm.harvest_stage2(); if (!s2.empty()) process_features(s2);
                 } else {
-                    // 队列空: 用墙钟时间驱动 age_out, 防止流量停止后流表永不释放
-                    struct timespec wall;
-                    clock_gettime(CLOCK_REALTIME, &wall);
-                    double now = static_cast<double>(wall.tv_sec) + wall.tv_nsec / 1e9;
-                    if (last_age < 0) last_age = now;
-                    if (now - last_age >= cfg.age_scan_interval_sec) {
-                        fm.age_out(now);
-                        last_age = now;
-                        worker_stats[wid].active_flows.store(fm.active_flows(), std::memory_order_relaxed);
-                        worker_stats[wid].flow_rejects.store(fm.rejected_flows(), std::memory_order_relaxed);
+                    // 队列空 (仅实时抓包): 用墙钟时间驱动 age_out, 防止流量停止后流表永不释放。
+                    // 离线回放时包时间戳与墙钟无关, 混用会让老化永久失效或一次性切断全部流;
+                    // 回放结束由 flush_all 统一收尾。
+                    if (!offline_replay) {
+                        struct timespec wall;
+                        clock_gettime(CLOCK_REALTIME, &wall);
+                        double now = static_cast<double>(wall.tv_sec) + wall.tv_nsec / 1e9;
+                        if (last_age < 0) last_age = now;
+                        if (now - last_age >= cfg.age_scan_interval_sec) {
+                            fm.age_out(now);
+                            last_age = now;
+                            worker_stats[wid].active_flows.store(fm.active_flows(), std::memory_order_relaxed);
+                            worker_stats[wid].flow_rejects.store(fm.rejected_flows(), std::memory_order_relaxed);
+                        }
                     }
                     auto s2 = fm.harvest_stage2(); if (!s2.empty()) process_features(s2);
                     std::this_thread::yield();
@@ -749,7 +869,7 @@ int main(int argc, char** argv) {
             fprintf(stderr, "[stats] pkts=%lu rule=%lu normal_fast=%lu "
                 "model_sent=%lu model_done=%lu model_fail=%lu mq=%zu/%d "
                 "cap_drop=%lu overflow=%lu w_drop=%lu e_drop=%lu e_ok=%lu "
-                "flows=%lu flow_reject=%lu wq=%zu/%d eq=%zu/%d\n",
+                "flows=%lu flow_reject=%lu wq=%zu/%d eq=%zu/%d no_payload=%lu unknown=%lu log_err=%lu\n",
                 (unsigned long)stat_pkt_total.load(std::memory_order_relaxed),
                 (unsigned long)stat_rule_hit.load(std::memory_order_relaxed),
                 (unsigned long)stat_normal_fast.load(std::memory_order_relaxed),
@@ -765,7 +885,10 @@ int main(int argc, char** argv) {
                 (unsigned long)sum_active,
                 (unsigned long)sum_reject,
                 writer_queue.size(), cfg.writer_queue_size,
-                explain_queue.size(), cfg.writer_queue_size);
+                explain_queue.size(), cfg.writer_queue_size,
+                (unsigned long)stat_no_payload.load(std::memory_order_relaxed),
+                (unsigned long)stat_unknown.load(std::memory_order_relaxed),
+                (unsigned long)writer.write_errors());
         }
     });
 
@@ -792,12 +915,15 @@ int main(int argc, char** argv) {
                             Decision d;
                             d.decision_source_a = "diagnostic";
                             d.model_is_placeholder = cfg.model_is_placeholder;
-                            if (!writer_queue.try_push(WriteItem{std::move(fv), std::move(d)}))
+                            if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
                                 stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
                             continue;
                         }
 
-                        RuleResult rr_a = rules.evaluate_a(fv);
+                        if (emit_no_payload(fv)) continue;
+
+                        RuleResult rr_a = expert.evaluate_a(fv);
+                        if (!rr_a.matched) rr_a = rules.evaluate_a(fv);
                         bool a_confident = rr_a.matched && rr_a.confidence >= cfg.high_conf_threshold;
 
                         if (a_confident) {
@@ -817,10 +943,11 @@ int main(int argc, char** argv) {
                                     d.decision_source_b = "hierarchy";
                                 }
                                 stat_rule_hit.fetch_add(1, std::memory_order_relaxed);
-                                if (!writer_queue.try_push(WriteItem{std::move(fv), std::move(d)}))
+                                if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
                                     stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
                             } else {
-                                RuleResult rr_b = rules.evaluate_b(fv);
+                                RuleResult rr_b = expert.evaluate_b(fv);
+                                if (!rr_b.matched) rr_b = rules.evaluate_b(fv);
                                 bool b_confident = rr_b.matched && rr_b.confidence >= cfg.high_conf_threshold;
 
                                 if (b_confident) {
@@ -833,10 +960,10 @@ int main(int argc, char** argv) {
                                     d.rule = rr_a;
                                     d.rule_b = rr_b;
                                     stat_rule_hit.fetch_add(1, std::memory_order_relaxed);
-                                    if (!writer_queue.try_push(WriteItem{std::move(fv), std::move(d)}))
+                                    if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
                                         stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
                                 } else {
-                                    if (model_queue.try_push(ModelQueueItem{std::move(fv), rr_a})) {
+                                    if (push_model(ModelQueueItem{std::move(fv), rr_a})) {
                                         stat_model_sent.fetch_add(1, std::memory_order_relaxed);
                                     } else {
                                         stat_queue_drop.fetch_add(1, std::memory_order_relaxed);
@@ -849,7 +976,7 @@ int main(int argc, char** argv) {
                             d.decision_source_a = "none";
                             d.label_a = "unknown";
                             d.is_suspicious = true;
-                            if (!writer_queue.try_push(WriteItem{std::move(fv), std::move(d)}))
+                            if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
                                 stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
                         } else {
                             if (safe_ports_set.count(fv.resp_port)) {
@@ -860,9 +987,9 @@ int main(int argc, char** argv) {
                                 d.label_b = "B0_none";
                                 d.decision_source_b = "hierarchy";
                                 stat_normal_fast.fetch_add(1, std::memory_order_relaxed);
-                                if (!writer_queue.try_push(WriteItem{std::move(fv), std::move(d)}))
+                                if (!push_writer(WriteItem{std::move(fv), std::move(d)}))
                                     stat_writer_drop.fetch_add(1, std::memory_order_relaxed);
-                            } else if (model_queue.try_push(ModelQueueItem{std::move(fv), RuleResult{}})) {
+                            } else if (push_model(ModelQueueItem{std::move(fv), RuleResult{}})) {
                                 stat_model_sent.fetch_add(1, std::memory_order_relaxed);
                             } else {
                                 stat_queue_drop.fetch_add(1, std::memory_order_relaxed);
@@ -895,6 +1022,13 @@ int main(int argc, char** argv) {
                         RawPacket& raw = batch[i];
                         ParsedPacket pp = parser.parse(raw);
                         if (pp.valid) {
+                            if (pp.protocol == 6 && (pp.tcp_flags & 0x12) == 0x02) {
+                                BehaviorStats b = behavior.on_syn(pp.src_ip, pp.dst_ip, pp.src_port, pp.dst_port,
+                                                                  static_cast<double>(pp.ts_ns) / 1e9);
+                                pp.has_bh = true;
+                                pp.bh[0] = b.pair_conn_60s; pp.bh[1] = b.pair_iat_mean;
+                                pp.bh[2] = b.pair_iat_cv;   pp.bh[3] = b.dst_ports_60s;
+                            }
                             double ts_sec = static_cast<double>(pp.ts_ns) / 1e9;
                             fm.process(pp);
 
@@ -938,16 +1072,32 @@ int main(int argc, char** argv) {
 
             int wid = static_cast<int>(hash_5tuple(ft) % static_cast<size_t>(N));
             QueuedPacket qp;
+            if (ft.proto == 6 && (ft.tcp_flags & 0x12) == 0x02) {
+                BehaviorStats b = behavior.on_syn(ft.src, ft.dst, ft.sport, ft.dport,
+                                                  static_cast<double>(raw.ts_ns) / 1e9);
+                qp.has_bh = true;
+                qp.bh[0] = b.pair_conn_60s; qp.bh[1] = b.pair_iat_mean;
+                qp.bh[2] = b.pair_iat_cv;   qp.bh[3] = b.dst_ports_60s;
+            }
             qp.ts_ns = raw.ts_ns;
             qp.caplen = std::min(raw.caplen, static_cast<uint32_t>(sizeof(qp.data)));
             qp.wirelen = raw.wirelen;
             qp.linktype = raw.linktype;
             std::memcpy(qp.data, raw.data, qp.caplen);
 
-            if (!worker_queues[wid]->try_push(std::move(qp))) {
+            if (offline) {
+                // 离线回放: 队列满时等待 worker 消费, 不丢包 (否则结果随负载变化)
+                while (!worker_queues[wid]->try_push(qp) && !g_stop) std::this_thread::yield();
+            } else if (!worker_queues[wid]->try_push(std::move(qp))) {
                 stat_dropped_queue.fetch_add(1, std::memory_order_relaxed);
             }
         }
+        // 读包结束: 区分正常 EOF 与读取/过滤出错 (出错时已处理的结果照常写出, 退出码非 0)
+        if (!cap->last_error().empty()) {
+            std::cerr << "[error] 数据源读取中止: " << cap->last_error() << "\n";
+            read_failed = true;
+        }
+        cap->close();
     }
 
     // ---- 停机序列 ----
@@ -995,10 +1145,13 @@ int main(int argc, char** argv) {
     std::cout << "  总流数          : " << total_flows << "\n";
     std::cout << "  规则命中 (快路径): " << stat_rule_hit.load() << "\n";
     std::cout << "  Normal快路径    : " << stat_normal_fast.load() << "\n";
+    std::cout << "  无载荷不判定    : " << stat_no_payload.load() << "\n";
+    std::cout << "  未知类别拒识    : " << stat_unknown.load() << "\n";
     std::cout << "  模型推理        : " << stat_model_done.load() << "\n";
     std::cout << "  队列溢出归normal : " << stat_queue_drop.load() << "\n";
     std::cout << "  检测结论条数    : " << writer.n_results << "\n";
+    std::cout << "  日志写失败      : " << writer.write_errors() << "\n";
     std::cout << "  Worker/Model线程 : " << N << "/" << M << "\n";
     std::cout << "==================================================\n";
-    return 0;
+    return read_failed ? 2 : 0;
 }

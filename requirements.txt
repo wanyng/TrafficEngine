@@ -1,0 +1,16 @@
+# 主线 (pcap 特征提取 + LightGBM + C++ 引擎评估) 依赖, 版本为开发环境实测版本 (Python 3.12)
+numpy==2.4.4
+scipy==1.17.1
+scikit-learn==1.8.0
+lightgbm==4.6.0
+nfstream==6.6.0
+PyYAML==6.0.3
+# 数据清洗与验证 (tools/clean_datasets.py, tools/check_extraction.py)
+dpkt==1.9.8
+scapy==2.7.0
+
+# 可选: 多任务 CNN 对比实验 (tools/train_lab_cnn.py), 主线流程不需要
+# torch==2.11.0
+# matplotlib==3.10.8
+# shap==0.51.0
+# tqdm==4.67.3

@@ -28,6 +28,39 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "[install] 源包: $SRC"
 echo "[install] 目标: $PREFIX"
+[[ -f "$SRC/VERSION" ]] && sed 's/^/[install] 新包 /' "$SRC/VERSION"
+[[ -f "$PREFIX/VERSION" ]] && sed 's/^/[install] 已装 /' "$PREFIX/VERSION"
+
+# 读取配置 capture 段的某个键 (去掉引号与行尾注释)
+cap_value() {
+  awk -v k="$2" '/^capture:/{c=1; next} /^[^ #]/{c=0}
+    c && $1 == k":" {v=$2; gsub(/"/, "", v); print v; exit}' "$1" 2>/dev/null || true
+}
+
+# 0. 收包设置。安装会用包内配置覆盖 engine_config.yaml, 包内默认 backend=file
+#    (离线回放, 作为服务会立即退出)。命令行未指定时沿用已安装配置的网卡与后端。
+OLD_CFG="$PREFIX/configs/engine_config.yaml"
+if [[ -z "$IFACE" && -z "$BACKEND" && -f "$OLD_CFG" ]]; then
+  old_backend="$(cap_value "$OLD_CFG" backend)"
+  old_iface="$(cap_value "$OLD_CFG" interface)"
+  if [[ -n "$old_backend" && "$old_backend" != "file" ]]; then
+    BACKEND="$old_backend"
+    IFACE="$old_iface"
+    echo "[install] 未指定 --iface, 沿用已安装配置: backend=$BACKEND interface=$IFACE"
+  fi
+fi
+FINAL_BACKEND="${BACKEND:-$(cap_value "$SRC/configs/engine_config.yaml" backend)}"
+[[ -n "$IFACE" && -z "$BACKEND" ]] && FINAL_BACKEND="afpacket"
+if [[ "$FINAL_BACKEND" == "file" || -z "$FINAL_BACKEND" ]]; then
+  echo "[install] 错误: 收包后端为 file (离线回放), 作为服务启动会立即退出。" >&2
+  echo "[install]       请指定镜像网卡: sudo ./install_runtime.sh --iface <网卡名>" >&2
+  echo "[install]       (未做任何改动, 正在运行的旧服务不受影响)" >&2
+  exit 2
+fi
+if [[ -n "$IFACE" && ! -d "/sys/class/net/$IFACE" ]]; then
+  echo "[install] 错误: 网卡 $IFACE 不存在 (可用: $(ls /sys/class/net | tr '\n' ' '))" >&2
+  exit 2
+fi
 
 # 1. 确定最终后端并检查二进制的精确动态依赖。
 # 不能只用 ldconfig 模糊匹配 libpcap.so；例如目标机可能只有
@@ -76,6 +109,7 @@ if [[ -f "$PREFIX/bin/traffic-engine" ]]; then
   cp -a "$PREFIX/configs" "$BACKUP_DIR/" 2>/dev/null || true
   cp -a "$PREFIX/models" "$BACKUP_DIR/" 2>/dev/null || true
   cp -a "$PREFIX/rules" "$BACKUP_DIR/" 2>/dev/null || true
+  cp -a "$PREFIX/VERSION" "$BACKUP_DIR/" 2>/dev/null || true
   echo "[install] 旧版本已备份到 $BACKUP_DIR"
   echo "[install]   回滚方法: systemctl stop traffic-engine && cp -a $BACKUP_DIR/* $PREFIX/ && systemctl start traffic-engine"
 fi
@@ -87,13 +121,19 @@ if ! id "$SVC_USER" &>/dev/null; then
 fi
 
 # 4. 安装文件 (保留既有 logs/)
-mkdir -p "$PREFIX"/{bin,lib,configs,rules,models/lgbm,logs,docs}
+mkdir -p "$PREFIX"/{bin,lib,configs,rules,models/lgbm,logs,docs,tools}
 cp -f "$SRC/bin/traffic-engine"      "$PREFIX/bin/"
 cp -f "$SRC/lib/"*.so                "$PREFIX/lib/"
 cp -f "$SRC/rules/rules.yaml"        "$PREFIX/rules/"
+cp -f "$SRC/rules/expert_rules.yaml" "$PREFIX/rules/"
 cp -f "$SRC/models/lgbm/"*.txt       "$PREFIX/models/lgbm/"
+cp -f "$SRC/models/lgbm/ood_knn.bin" "$PREFIX/models/lgbm/"   # 未知类别拒识 (缺失时引擎拒绝启动)
 cp -rf "$SRC/docs/."                 "$PREFIX/docs/" 2>/dev/null || true
 [[ -f "$SRC/uninstall.sh" ]] && cp -f "$SRC/uninstall.sh" "$PREFIX/" && chmod +x "$PREFIX/uninstall.sh"
+[[ -f "$SRC/VERSION" ]] && cp -f "$SRC/VERSION" "$PREFIX/"
+for t in check_jsonl.py perf_test.sh nic_rx_diagnostics.sh; do       # 运维检查脚本
+  [[ -f "$SRC/$t" ]] && cp -f "$SRC/$t" "$PREFIX/tools/" && chmod +x "$PREFIX/tools/$t"
+done
 
 # 5. 配置文件策略:
 #    - engine_config / feature_contract / label_schema: 总是覆盖 (跟模型/二进制耦合)
@@ -173,33 +213,34 @@ systemctl daemon-reload
 
 # 10. 启动引擎服务
 systemctl enable traffic-engine
+START_TS=$(date +%s)
 systemctl restart traffic-engine
 
-# 10.5 启动后健康检查：给模型加载、环形缓冲区初始化留出最多 30 秒。
-echo "[install] 等待引擎启动..."
-ENGINE_READY=false
-for _ in $(seq 1 30); do
-  if systemctl is-active --quiet traffic-engine; then
-    ENGINE_READY=true
-    break
-  fi
+# 10.5 启动后健康检查: 连续观察 15 秒。restart 后服务先短暂处于 active, 进程若因
+# 配置错误退出会被 Restart=on-failure 拉起, 只看一次 is-active 会误判为成功。
+# 要求: 一直 active、主进程不变、没有自动重启、日志中没有 [fatal]。
+echo "[install] 等待引擎启动 (观察 15 秒)..."
+svc_prop() { systemctl show -p "$1" --value traffic-engine 2>/dev/null || true; }
+R0="$(svc_prop NRestarts)"; PID0=""; ENGINE_OK=true
+for _ in $(seq 1 15); do
   sleep 1
+  state="$(svc_prop ActiveState)"; pid="$(svc_prop MainPID)"
+  [[ -z "$PID0" && -n "$pid" && "$pid" != "0" ]] && PID0="$pid"
+  if [[ "$state" != "active" || "$(svc_prop NRestarts)" != "$R0" || "$pid" != "$PID0" ]]; then
+    ENGINE_OK=false; break
+  fi
 done
-if [[ "$ENGINE_READY" != true ]]; then
-  echo "[install] 错误: 引擎在 30 秒内未能启动，请检查以下日志:" >&2
-  journalctl -u traffic-engine -b -n 80 --no-pager -l >&2 || true
-  echo "[install]   如需回滚，请使用上方备份目录恢复" >&2
+FATAL="$(journalctl -u traffic-engine --since "@$START_TS" --no-pager 2>/dev/null | grep '\[fatal\]' || true)"
+if [[ "$ENGINE_OK" != true || -n "$FATAL" ]]; then
+  systemctl stop traffic-engine || true      # 避免反复重启
+  echo "[install] 错误: 引擎未能稳定运行, 已停止服务。启动日志:" >&2
+  journalctl -u traffic-engine --since "@$START_TS" --no-pager -l | tail -n 40 >&2 || true
+  if [[ -n "${BACKUP_DIR:-}" ]]; then
+    echo "[install]   回滚: cp -a $BACKUP_DIR/* $PREFIX/ && systemctl start traffic-engine" >&2
+  fi
   exit 1
 fi
-# 检查启动窗口内的致命错误；服务可能因 Restart=on-failure 恰好处于 active，
-# 但实际正在反复重启。
-ERRORS=$(journalctl -u traffic-engine --since "30 seconds ago" --no-pager 2>/dev/null | grep -c "\[fatal\]" || true)
-if [[ "$ERRORS" -gt 0 ]]; then
-  echo "[install] 错误: 引擎启动后报告致命错误，请检查:" >&2
-  journalctl -u traffic-engine --since "30 seconds ago" --no-pager | grep "\[fatal\]" >&2 || true
-  exit 1
-fi
-echo "[install] 引擎启动成功，运行正常"
+echo "[install] 引擎启动成功, 已稳定运行 15 秒 (backend=$FINAL_BACKEND${IFACE:+, interface=$IFACE})"
 
 # 11. 可解释面板依赖诊断 (仅检查, 不自动安装)
 if [[ -d "$VIEW_PREFIX" ]]; then

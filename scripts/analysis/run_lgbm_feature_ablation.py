@@ -20,6 +20,8 @@ from sklearn.model_selection import train_test_split
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
 
+from data.label_utils import load_npz_arrays, schema_num_classes  # noqa: E402
+
 
 FEATURE_SETS = OrderedDict(
     [
@@ -36,7 +38,7 @@ FEATURE_SETS = OrderedDict(
 def _feature_names(z, parts: tuple[str, ...]) -> list[str]:
     names: list[str] = []
     if "flowstats" in parts:
-        if "feature_names" in z.files:
+        if "feature_names" in z:
             names.extend([str(x) for x in z["feature_names"]])
         else:
             names.extend([f"flowstats_{i}" for i in range(z["flowstats"].shape[1])])
@@ -53,7 +55,7 @@ def _load_features(z, parts: tuple[str, ...]) -> np.ndarray:
     arrays = []
     n = len(z["flowstats"])
     for name in parts:
-        if name not in z.files:
+        if name not in z:
             raise KeyError(f"dataset has no feature array: {name}")
         arrays.append(np.asarray(z[name]).reshape(n, -1))
     X = np.concatenate(arrays, axis=1).astype(np.float32)
@@ -244,8 +246,10 @@ def main() -> None:
     parser.add_argument("--train-ratio", type=float, default=0.7)
     parser.add_argument("--val-ratio", type=float, default=0.15)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--num-classes-a", type=int, default=18)
-    parser.add_argument("--num-classes-b", type=int, default=5)
+    parser.add_argument("--keep-no-payload", action="store_true",
+                    help="保留无载荷流 (默认剔除, 与引擎在线口径一致)")
+    parser.add_argument("--num-classes-a", type=int, default=schema_num_classes()[0])
+    parser.add_argument("--num-classes-b", type=int, default=schema_num_classes()[1])
     parser.add_argument("--num-leaves", type=int, default=63)
     parser.add_argument("--learning-rate", type=float, default=0.05)
     parser.add_argument("--num-boost-round", type=int, default=400)
@@ -259,12 +263,12 @@ def main() -> None:
     parser.add_argument("--top-features", type=int, default=15)
     args = parser.parse_args()
 
-    z = np.load(args.npz, allow_pickle=True)
+    z = load_npz_arrays(args.npz, args.keep_no_payload)
     labels = {"layer_a": z["layer_a"].astype(np.int64),
               "layer_b": z["layer_b"].astype(np.int64)}
 
     if args.split_method == "group":
-        if "pcap_files" not in z.files:
+        if "pcap_files" not in z:
             raise ValueError("--split-method group requires pcap_files in npz")
         split = _group_split(labels["layer_a"], z["pcap_files"].astype(str),
                              args.train_ratio, args.val_ratio, args.seed)

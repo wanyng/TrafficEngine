@@ -19,6 +19,8 @@ DECISION_SOURCE_LABELS = {
     "model": "模型",
     "rule": "规则",
     "hierarchy": "层级继承",
+    "fast_normal": "安全端口",
+    "no_payload": "无载荷(不判定)",
 }
 
 

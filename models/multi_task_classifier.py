@@ -1,6 +1,6 @@
 """
 多任务加密流量分类器
-层A: 工具/家族 (22类 + 1正常 = 23类)
+层A: 工具/协议实现 (15类目标 + 1正常 = 16类, 以 configs/label_schema.yaml 为准)
 层B: 行为/阶段 (无行为/隧道/控制/扫描/回传 = 5类)
 """
 
@@ -94,7 +94,7 @@ class MultiTaskClassifier(nn.Module):
         shared_dim = model_cfg.get("shared_dim", 256)
         dropout = model_cfg.get("dropout", 0.3)
 
-        num_a = model_cfg.get("num_classes_a", 18)
+        num_a = model_cfg.get("num_classes_a", 16)
         num_b = model_cfg.get("num_classes_b", 5)
         self.num_classes_a = num_a
         self.num_classes_b = num_b
